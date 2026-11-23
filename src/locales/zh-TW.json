@@ -502,6 +502,57 @@
       "charts": "圖表",
       "settings": "設定"
     },
+    "stage": {
+      "plan": "規劃",
+      "during": "旅途中",
+      "review": "回顧",
+      "aria": "旅程階段"
+    },
+    "plan": {
+      "title": "行程規劃",
+      "eyebrow": "出發前",
+      "datesLabel": "旅程日期",
+      "budgetLabel": "旅程預算",
+      "budgetUnset": "未設定",
+      "editInSettings": "在設定中修改日期與預算",
+      "placesLabel": "地點／區域",
+      "placesPlaceholder": "例如：東京、京都、大阪…",
+      "needsLabel": "需求",
+      "needsPlaceholder": "步調、興趣、限制，例如：輕鬆、美食、想坐新幹線、避免太早出發…",
+      "generate": "產生行程草稿",
+      "generating": "正在規劃…",
+      "transitDisclaimer": "以下交通花費僅為估算，不是票價，亦不可訂票。",
+      "draftTitle": "可編輯的行程草稿",
+      "summaryLabel": "摘要",
+      "dayTitleLabel": "當日標題",
+      "noteLabel": "日曆備註",
+      "stopTitleLabel": "行程",
+      "stopPlaceLabel": "地點",
+      "stopTimeLabel": "時間",
+      "addStop": "新增一站",
+      "removeStop": "移除",
+      "transitTitle": "交通估算",
+      "transitCost": "約 ¥{{amount}}",
+      "adopt": "採用到行程表",
+      "adoptConfirmTitle": "這些日子已有行程",
+      "adoptConfirmBody": "以下日期已有行程，採用後會取代該日的標題與行程（不會改動支出、日記或貼紙）。確定要覆蓋嗎？",
+      "adoptConfirmCancel": "取消",
+      "adoptConfirmOverwrite": "覆蓋這些日子",
+      "adopted": "已將草稿寫入行程表（{{count}} 日）",
+      "adoptedNone": "沒有可寫入的日子",
+      "errorGeneric": "無法產生行程草稿（{{status}}），請稍後再試。",
+      "errorTimeout": "行程規劃逾時，請稍後再試。",
+      "errorInvalidDraft": "無法解析行程草稿，請稍後再試。",
+      "needInput": "請先填寫地點或行程需求。"
+    },
+    "review": {
+      "title": "旅遊日記",
+      "eyebrow": "旅程之後",
+      "emptyTitle": "數位旅遊日記即將推出",
+      "emptyBody": "之後你可以在這裡自己做一本數位旅遊日記：剪貼或拼貼照片、放影片、畫畫、加上貼圖，並以這趟旅程的行程、支出與筆記作為素材。編輯器會在下一期提供。",
+      "copyReport": "複製報告",
+      "exportJson": "匯出 JSON"
+    },
     "page": {
       "footer": "手繪旅帳 · 第 {{n}} 頁",
       "dateLine": "{{date}} {{weekday}} · 第{{day}}天",
@@ -656,7 +707,8 @@
       "reportCopied": "已複製報告",
       "reportCopyFailed": "複製報告失敗，請重試",
       "importCalendarOk": "已匯入：新增 {{added}} 項，略過 {{skipped}} 項（範圍外 {{outside}}、無效 {{invalid}}、重複 {{duplicate}}），更新 {{days}} 日",
-      "resetAccountOk": "已清除帳戶資料"
+      "resetAccountOk": "已清除帳戶資料",
+      "planAdopted": "已將草稿寫入行程表（{{count}} 日）"
     },
     "settle": {
       "sheetTitle": "{{name}} 的分帳明細",

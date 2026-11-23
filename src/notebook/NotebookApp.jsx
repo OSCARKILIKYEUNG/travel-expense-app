@@ -8,6 +8,7 @@ import { resolveStickerIdAfterSave } from '../motion/stickerKeyframes';
 import { DURATION_MS } from '../motion/tokens';
 import { createRefTrips } from '../proto/ref/mockRefTrip';
 import { buildAddHash, parseRoute } from '../proto/ref/refLogic';
+import { planItinerary } from '../services/PlanService';
 import {
   ERROR_TOAST_DURATION_MS,
   TOAST_DURATION_MS,
@@ -23,7 +24,6 @@ import {
   saveToastMessage,
   setTripDates,
   shouldKeepToastOnRoute,
-  switchTripRoute,
   toastDurationMs,
   tripMonth,
 } from '../proto/ref/refRules';
@@ -48,6 +48,16 @@ import Ledger from '../proto/ref/Ledger';
 import AddForm from '../proto/ref/AddForm';
 import ChartsView from '../proto/ref/ChartsView';
 import SettingsView, { buildMockTrip, validateNewTrip } from './SettingsView';
+import PlanView from './PlanView';
+import ReviewView from './ReviewView';
+import {
+  defaultTripStage,
+  midNavVisible,
+  resolveInitialRoute,
+  settingsHash,
+  stageFromRoute,
+  stageHash,
+} from './tripStage';
 
 export {
   buildMockTrip,
@@ -151,8 +161,12 @@ function currentWindowSearch() {
   return window.location.search;
 }
 
-function useRoute(initialHash = '') {
-  const [route, setRoute] = useState(() => parseRoute(currentWindowHash(initialHash)));
+function useRoute(initialHash = '', trip, today) {
+  const appliedDefaultRef = useRef(false);
+  const [route, setRoute] = useState(() => {
+    const hash = currentWindowHash(initialHash);
+    return resolveInitialRoute(hash, trip, today) || parseRoute(hash);
+  });
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const on = () => setRoute(parseRoute(window.location.hash));
@@ -163,6 +177,15 @@ function useRoute(initialHash = '') {
       window.removeEventListener('popstate', on);
     };
   }, []);
+  useEffect(() => {
+    if (appliedDefaultRef.current) return;
+    appliedDefaultRef.current = true;
+    if (typeof window === 'undefined') return;
+    const raw = String(currentWindowHash(initialHash) || '').replace(/^#/, '');
+    if (raw !== '') return;
+    const next = stageHash(defaultTripStage(trip, today));
+    if (next) go(next, true);
+  }, [trip, today, initialHash]);
   return route;
 }
 
@@ -218,6 +241,8 @@ export default function NotebookApp({
   calendarSource,
   onApplyCalendarImport,
   onResetAccountTrialData,
+  planner,
+  accessToken,
 } = {}) {
   const { t, i18n } = useTranslation();
   const isControlled = controlledTrip !== undefined;
@@ -268,7 +293,7 @@ export default function NotebookApp({
     return mockTrips.map((t) => (String(t.id) === String(trip.id) ? trip : adaptTripForNotebook(t, { today })));
   }, [isControlled, controlledTrips, mockTrips, trip, today]);
 
-  const route = useRoute(initialHash);
+  const route = useRoute(initialHash, trip, today);
   const [selectedDay, setSelectedDay] = useState(() => {
     if (initialSelectedDay && isValidISODate(initialSelectedDay)) {
       return initialSelectedDay;
@@ -812,9 +837,9 @@ export default function NotebookApp({
         setMockActiveTripId(target.id);
       }
       setMonth(tripMonth(target, today));
-      const curHash = currentWindowHash();
-      const nextHash = switchTripRoute(curHash, target);
-      if (nextHash !== curHash.replace(/^#/, '')) {
+      const curHash = currentWindowHash().replace(/^#/, '');
+      const nextHash = stageHash(defaultTripStage(target, today));
+      if (nextHash !== curHash) {
         go(nextHash, true);
       }
       showToast(t('notebook.toast.tripSwitched', { name: target.name }));
@@ -854,6 +879,23 @@ export default function NotebookApp({
       }));
     },
     [onUpdateDay, updateActiveMockTrip],
+  );
+
+  const handleGeneratePlan = useCallback(
+    async (fields) => {
+      if (planner?.planItinerary) {
+        return planner.planItinerary({ ...fields, accessToken });
+      }
+      return planItinerary({ ...fields, accessToken });
+    },
+    [planner, accessToken],
+  );
+
+  const handleAdoptDays = useCallback(
+    (nextDays) => {
+      updateActiveMockTrip((t) => ({ ...t, days: nextDays }));
+    },
+    [updateActiveMockTrip],
   );
 
   const handleSaveDates = useCallback(
@@ -1275,6 +1317,18 @@ export default function NotebookApp({
         onResetAccountTrialData={onResetAccountTrialData}
       />
     );
+  } else if (route.screen === 'plan') {
+    body = (
+      <PlanView
+        trip={trip}
+        onOpenSettings={() => go(settingsHash('plan'))}
+        onGenerateDraft={handleGeneratePlan}
+        onAdoptDays={handleAdoptDays}
+        onToast={showToast}
+      />
+    );
+  } else if (route.screen === 'review') {
+    body = <ReviewView trip={trip} onToast={showToast} />;
   } else {
     const homeDefaultDate = defaultExpenseDate(trip, today);
     body = (
@@ -1295,6 +1349,8 @@ export default function NotebookApp({
       />
     );
   }
+
+  const currentStage = stageFromRoute(route);
 
   let tab = null;
   if (route.screen === 'home' || route.screen === 'day') tab = 'home';
@@ -1347,7 +1403,7 @@ export default function NotebookApp({
         onConfirm={(decisions) => finalizeDuplicateDialog(decisions)}
         onClose={() => finalizeDuplicateDialog({})}
       />
-      <Header trip={trip} trips={trips} onSelectTrip={selectTrip} tab={tab} />
+      <Header trip={trip} trips={trips} onSelectTrip={selectTrip} tab={tab} stage={currentStage} />
       <main className="jr-notebook-main mx-auto w-full min-w-0 pb-[calc(var(--jr-mobile-nav-clearance)+env(safe-area-inset-bottom,0px))] lg:max-w-6xl lg:pb-10">
         <JournalPage pageNumber={pageNumber} dateLine={dateLine} spread={spread}>
           {body}
@@ -1361,12 +1417,12 @@ export default function NotebookApp({
         onHoverChange={setToastHover}
         onFocusChange={setToastFocus}
       />
-      <BottomNav tab={tab} />
+      <BottomNav tab={tab} stage={currentStage} />
     </div>
   );
 }
 
-function Header({ trip, trips, onSelectTrip, tab }) {
+function Header({ trip, trips, onSelectTrip, tab, stage = 'during' }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const menuWrapRef = useRef(null);
@@ -1405,7 +1461,7 @@ function Header({ trip, trips, onSelectTrip, tab }) {
       <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-2 px-3 py-1.5 lg:min-h-16 lg:gap-4 lg:px-6 lg:py-2">
         <button
           type="button"
-          onClick={() => go('')}
+          onClick={() => go(stageHash(stage))}
           className="relative flex min-h-11 min-w-0 shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:order-1 lg:gap-2.5 lg:px-2"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-kraft/85 bg-paper text-route lg:h-9 lg:w-9 lg:border-ink-soft/65 lg:bg-paper-shade">
@@ -1480,28 +1536,72 @@ function Header({ trip, trips, onSelectTrip, tab }) {
           )}
         </div>
 
-        <DesktopNav tab={tab} />
+        <DesktopNav tab={tab} stage={stage} />
       </div>
+      <StageSwitcher stage={stage} />
     </header>
   );
 }
 
-const NAV = [
-  ['home', 'notebook.nav.home', '', CalendarIcon],
-  ['ledger', 'notebook.nav.ledger', 'ledger', BookIcon],
-  ['charts', 'notebook.nav.charts', 'charts', ChartIcon],
-  ['settings', 'notebook.nav.settings', 'settings', GearIcon],
-];
+function navItems(stage) {
+  const settings = settingsHash(stage);
+  const mid = [
+    ['home', 'notebook.nav.home', '', CalendarIcon],
+    ['ledger', 'notebook.nav.ledger', 'ledger', BookIcon],
+    ['charts', 'notebook.nav.charts', 'charts', ChartIcon],
+  ];
+  const settingsItem = ['settings', 'notebook.nav.settings', settings, GearIcon];
+  return midNavVisible(stage) ? [...mid, settingsItem] : [settingsItem];
+}
 
-function DesktopNav({ tab }) {
+function StageSwitcher({ stage }) {
   const { t } = useTranslation();
+  const items = [
+    ['plan', 'notebook.stage.plan'],
+    ['during', 'notebook.stage.during'],
+    ['review', 'notebook.stage.review'],
+  ];
+  return (
+    <div className="border-t border-kraft/40 bg-paper/80">
+      <div
+        data-testid="stage-switcher"
+        role="tablist"
+        aria-label={t('notebook.stage.aria')}
+        className="mx-auto grid max-w-6xl grid-cols-3 gap-1 px-3 py-1 lg:px-6"
+      >
+        {items.map(([id, labelKey]) => {
+          const active = stage === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              data-testid={`stage-${id}`}
+              aria-selected={active}
+              onClick={() => go(stageHash(id))}
+              className={`flex min-h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-sm px-2 font-hand text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
+                active ? 'bg-route-soft font-bold text-route' : 'font-medium text-ink-soft hover:bg-paper-shade hover:text-ink'
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DesktopNav({ tab, stage = 'during' }) {
+  const { t } = useTranslation();
+  const items = navItems(stage);
   return (
     <nav
       data-testid="desktop-nav"
       aria-label={t('notebook.navAria')}
       className="hidden lg:order-2 lg:flex lg:items-center lg:gap-2"
     >
-      {NAV.map(([id, labelKey, hash, NavIcon]) => {
+      {items.map(([id, labelKey, hash, NavIcon]) => {
         const active = tab === id;
         return (
           <button
@@ -1537,16 +1637,18 @@ function DesktopNav({ tab }) {
   );
 }
 
-function BottomNav({ tab }) {
+function BottomNav({ tab, stage = 'during' }) {
   const { t } = useTranslation();
+  const items = navItems(stage);
+  const cols = items.length === 1 ? 'grid-cols-1' : 'grid-cols-4';
   return (
     <nav
       data-testid="nav"
       aria-label={t('notebook.navAria')}
       className="jr-bottom-nav fixed inset-x-0 bottom-0 z-30 pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4 gap-1.5">
-        {NAV.map(([id, labelKey, hash, NavIcon]) => {
+      <div className={`mx-auto grid max-w-lg ${cols} gap-1.5`}>
+        {items.map(([id, labelKey, hash, NavIcon]) => {
           const active = tab === id;
           return (
             <button

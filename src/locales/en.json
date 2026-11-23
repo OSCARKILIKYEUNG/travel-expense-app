@@ -502,6 +502,57 @@
       "charts": "Charts",
       "settings": "Settings"
     },
+    "stage": {
+      "plan": "Plan",
+      "during": "On the trip",
+      "review": "Review",
+      "aria": "Trip stage"
+    },
+    "plan": {
+      "title": "Trip planning",
+      "eyebrow": "Before you go",
+      "datesLabel": "Trip dates",
+      "budgetLabel": "Trip budget",
+      "budgetUnset": "Not set",
+      "editInSettings": "Edit dates and budget in Settings",
+      "placesLabel": "Places / areas",
+      "placesPlaceholder": "For example: Tokyo, Kyoto, Osaka…",
+      "needsLabel": "Needs",
+      "needsPlaceholder": "Pace, interests, constraints — e.g. easygoing, food, shinkansen, no early starts…",
+      "generate": "Generate itinerary draft",
+      "generating": "Planning…",
+      "transitDisclaimer": "Transit figures are estimates only — not fares, and not bookable.",
+      "draftTitle": "Editable itinerary draft",
+      "summaryLabel": "Summary",
+      "dayTitleLabel": "Day title",
+      "noteLabel": "Calendar note",
+      "stopTitleLabel": "Stop",
+      "stopPlaceLabel": "Place",
+      "stopTimeLabel": "Time",
+      "addStop": "Add a stop",
+      "removeStop": "Remove",
+      "transitTitle": "Transit estimates",
+      "transitCost": "About ¥{{amount}}",
+      "adopt": "Add to itinerary",
+      "adoptConfirmTitle": "Some days already have plans",
+      "adoptConfirmBody": "These dates already have stops. Adopting will replace that day's title and stops (expenses, journal, and stickers are left alone). Overwrite them?",
+      "adoptConfirmCancel": "Cancel",
+      "adoptConfirmOverwrite": "Overwrite these days",
+      "adopted": "Draft written to the itinerary ({{count}} days)",
+      "adoptedNone": "Nothing to write into the itinerary",
+      "errorGeneric": "Could not generate a draft ({{status}}). Please try again later.",
+      "errorTimeout": "Planning timed out. Please try again later.",
+      "errorInvalidDraft": "Could not read the itinerary draft. Please try again later.",
+      "needInput": "Please enter places or trip needs first."
+    },
+    "review": {
+      "title": "Travel diary",
+      "eyebrow": "After the trip",
+      "emptyTitle": "The digital travel diary is coming later",
+      "emptyBody": "You'll be able to make a digital travel diary here yourself — paste or collage photos, place video, draw, and add stickers — using this trip's days, itinerary, expenses, and notes as material. The editor arrives in a later phase.",
+      "copyReport": "Copy report",
+      "exportJson": "Export JSON"
+    },
     "page": {
       "footer": "Travel sketchbook · p. {{n}}",
       "dateLine": "{{date}} {{weekday}} · Day {{day}}",
@@ -656,7 +707,8 @@
       "reportCopied": "Report copied",
       "reportCopyFailed": "Could not copy report. Please try again.",
       "importCalendarOk": "Imported: added {{added}}, skipped {{skipped}} (outside {{outside}}, invalid {{invalid}}, duplicate {{duplicate}}), updated {{days}} days",
-      "resetAccountOk": "Account data cleared"
+      "resetAccountOk": "Account data cleared",
+      "planAdopted": "Draft written to the itinerary ({{count}} days)"
     },
     "settle": {
       "sheetTitle": "{{name}}'s split",

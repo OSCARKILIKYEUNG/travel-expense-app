@@ -252,7 +252,7 @@ function resolveScreenName(s) {
   if (!s) return 'home';
   if (typeof s === 'object') return s.screen ? String(s.screen) : 'home';
   const raw = String(s).trim();
-  if (['home', 'day', 'add', 'ledger', 'charts', 'settings'].includes(raw)) return raw;
+  if (['home', 'day', 'add', 'ledger', 'charts', 'settings', 'plan', 'review'].includes(raw)) return raw;
   return parseRoute(raw).screen;
 }
 

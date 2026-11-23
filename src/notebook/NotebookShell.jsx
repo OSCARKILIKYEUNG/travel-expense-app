@@ -320,6 +320,9 @@ export default function NotebookShell() {
       if (next.settings && typeof next.settings === 'object') {
         patch.settings = next.settings;
       }
+      if (next.days !== undefined && next.days !== base.days) {
+        patch.days = next.days;
+      }
       if (Object.keys(patch).length > 0) {
         updateTrip(currentTripId, patch);
       }
@@ -444,6 +447,7 @@ export default function NotebookShell() {
       updateSettings={updateSettings}
       loginCoverId={settings?.loginCoverId}
       account={account}
+      accessToken={session?.access_token || ''}
       onSignOut={signOut}
     />
   );

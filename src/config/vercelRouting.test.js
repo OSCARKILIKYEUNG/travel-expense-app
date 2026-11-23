@@ -22,6 +22,7 @@ describe('vercel.json SPA fallback', () => {
   it.each([
     '/api',
     '/api/parse-receipt',
+    '/api/plan-itinerary',
     '/api/stripe-webhook',
     '/api/stripe-webhook/',
     '/assets/index-BL0xLA8J.js',
