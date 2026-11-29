@@ -301,6 +301,10 @@ export default function SettingsView({
   calendarSource = null,
   onApplyCalendarImport,
   onResetAccountTrialData,
+  focusTarget = null,
+  onFocusHandled,
+  returnStage = null,
+  onReturnStage,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
   const resolvedUiLanguage = normalizeUiLanguage(propUiLanguage ?? activeI18n.language);
@@ -363,6 +367,24 @@ export default function SettingsView({
     setEndDateInput(trip.endDate || '');
     setDatesErrorKey('');
   }, [trip.startDate, trip.endDate, trip.id]);
+
+  useEffect(() => {
+    if (focusTarget !== 'import-calendar' || typeof document === 'undefined') return;
+    const btn = document.querySelector('[data-testid="import-calendar"]');
+    if (btn) {
+      if (typeof btn.scrollIntoView === 'function') {
+        try {
+          btn.scrollIntoView({ block: 'center', behavior: 'auto' });
+        } catch {
+          // Ignore scrollIntoView errors in test environments
+        }
+      }
+      if (typeof btn.focus === 'function') {
+        btn.focus();
+      }
+    }
+    onFocusHandled?.();
+  }, [focusTarget, onFocusHandled]);
 
   const handleLanguageChange = (e) => {
     applyNotebookLanguageChange(e.target.value, {
@@ -706,20 +728,41 @@ export default function SettingsView({
   const dataBtnClass =
     'jr-btn-paper inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm px-2 py-2.5 font-hand text-meta font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route';
 
+  const returnLabelKey =
+    returnStage === 'magazine'
+      ? 'notebook.stage.backToMagazine'
+      : returnStage === 'plan'
+        ? 'notebook.stage.backToPlan'
+        : returnStage === 'review'
+          ? 'notebook.stage.backToReview'
+          : '';
+
   return (
     <div data-testid="page-settings" className="space-y-4 px-4 pb-10 pt-4 lg:mx-auto lg:max-w-2xl">
-      <div className="relative space-y-1">
-        <p className="whitespace-nowrap font-hand text-xs font-bold tracking-wider text-ink-soft">
-          {t('settings.pageEyebrow')}
-        </p>
-        <div className="flex items-baseline gap-2">
-          <h1 className="whitespace-nowrap font-hand text-2xl font-bold tracking-wider text-ink">{settingsTitle}</h1>
-          {showSettingsTitleScript && (
-            <span className="whitespace-nowrap font-hand text-xs font-bold tracking-wider text-route">
-              {settingsTitleScript}
-            </span>
-          )}
+      <div className="relative flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1">
+          <p className="whitespace-nowrap font-hand text-xs font-bold tracking-wider text-ink-soft">
+            {t('settings.pageEyebrow')}
+          </p>
+          <div className="flex items-baseline gap-2">
+            <h1 className="whitespace-nowrap font-hand text-2xl font-bold tracking-wider text-ink">{settingsTitle}</h1>
+            {showSettingsTitleScript && (
+              <span className="whitespace-nowrap font-hand text-xs font-bold tracking-wider text-route">
+                {settingsTitleScript}
+              </span>
+            )}
+          </div>
         </div>
+        {returnLabelKey && typeof onReturnStage === 'function' ? (
+          <button
+            type="button"
+            data-testid="settings-back"
+            onClick={onReturnStage}
+            className="jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-3 font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          >
+            {t(returnLabelKey)}
+          </button>
+        ) : null}
       </div>
 
       {/* Account */}
@@ -1402,7 +1445,7 @@ export default function SettingsView({
       </section>
 
       {/* Data & Export */}
-      <section className={sectionCardClass}>
+      <section id="settings-import-section" className={sectionCardClass}>
         <WashiLabel tone="kraft" tilt={-1}>
           <h2 className="whitespace-nowrap font-hand text-xs font-bold tracking-widest text-kraft-ink">
             {t('settings.dataTitle')}

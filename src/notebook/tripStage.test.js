@@ -28,7 +28,8 @@ describe('defaultTripStage', () => {
 });
 
 describe('stage routing helpers', () => {
-  it('maps routes to stages, including settings stage param', () => {
+  it('maps routes to stages, including magazine and settings stage param', () => {
+    expect(stageFromRoute({ screen: 'magazine' })).toBe('magazine');
     expect(stageFromRoute({ screen: 'plan' })).toBe('plan');
     expect(stageFromRoute({ screen: 'review' })).toBe('review');
     expect(stageFromRoute({ screen: 'home' })).toBe('during');
@@ -37,39 +38,49 @@ describe('stage routing helpers', () => {
     expect(stageFromRoute({ screen: 'add' })).toBe('during');
     expect(stageFromRoute({ screen: 'charts' })).toBe('during');
     expect(stageFromRoute({ screen: 'settings' })).toBe('during');
+    expect(stageFromRoute({ screen: 'settings', stage: 'magazine' })).toBe('magazine');
     expect(stageFromRoute({ screen: 'settings', stage: 'plan' })).toBe('plan');
     expect(stageFromRoute({ screen: 'settings', stage: 'review' })).toBe('review');
     expect(stageFromRoute({ screen: 'settings', stage: 'during' })).toBe('during');
   });
 
   it('builds landing and settings hashes', () => {
+    expect(stageHash('magazine')).toBe('magazine');
     expect(stageHash('plan')).toBe('plan');
     expect(stageHash('review')).toBe('review');
     expect(stageHash('during')).toBe('during');
     expect(parseRoute('#during')).toEqual({ screen: 'home' });
+    expect(settingsHash('magazine')).toBe('settings&stage=magazine');
     expect(settingsHash('plan')).toBe('settings&stage=plan');
     expect(settingsHash('review')).toBe('settings&stage=review');
     expect(settingsHash('during')).toBe('settings');
   });
 
-  it('hides mid nav outside 旅途中', () => {
+  it('hides mid nav outside 旅途中 (including magazine)', () => {
     expect(midNavVisible('during')).toBe(true);
+    expect(midNavVisible('magazine')).toBe(false);
     expect(midNavVisible('plan')).toBe(false);
     expect(midNavVisible('review')).toBe(false);
   });
 
-  it('applies date default only for an empty hash', () => {
-    expect(resolveInitialRoute('', trip, '2026-10-10')).toEqual({ screen: 'plan' });
-    expect(resolveInitialRoute('#', trip, '2026-10-28')).toEqual({ screen: 'review' });
-    expect(resolveInitialRoute('', trip, '2026-10-22')).toEqual({ screen: 'home' });
+  it('opens #magazine for an empty hash across all trip date phases and preserves explicit hashes', () => {
+    expect(resolveInitialRoute('', trip, '2026-10-10')).toEqual({ screen: 'magazine' });
+    expect(resolveInitialRoute('#', trip, '2026-10-28')).toEqual({ screen: 'magazine' });
+    expect(resolveInitialRoute('', trip, '2026-10-22')).toEqual({ screen: 'magazine' });
+    expect(resolveInitialRoute('#magazine', trip, '2026-10-22')).toBeNull();
+    expect(resolveInitialRoute('#during', trip, '2026-10-22')).toBeNull();
     expect(resolveInitialRoute('#ledger', trip, '2026-10-10')).toBeNull();
     expect(resolveInitialRoute('#plan', trip, '2026-10-22')).toBeNull();
+    expect(resolveInitialRoute('#review', trip, '2026-10-22')).toBeNull();
   });
 
-  it('parseRoute understands plan, review, and settings stage', () => {
+  it('parseRoute understands magazine, toc, plan, review, and settings stage', () => {
+    expect(parseRoute('#magazine')).toEqual({ screen: 'magazine' });
+    expect(parseRoute('#toc')).toEqual({ screen: 'magazine' });
     expect(parseRoute('#plan')).toEqual({ screen: 'plan' });
     expect(parseRoute('#review')).toEqual({ screen: 'review' });
     expect(parseRoute('#settings')).toEqual({ screen: 'settings' });
+    expect(parseRoute('#settings&stage=magazine')).toEqual({ screen: 'settings', stage: 'magazine' });
     expect(parseRoute('#settings&stage=plan')).toEqual({ screen: 'settings', stage: 'plan' });
     expect(parseRoute('#settings&stage=review')).toEqual({ screen: 'settings', stage: 'review' });
     expect(parseRoute('#settings&stage=during')).toEqual({ screen: 'settings', stage: 'during' });

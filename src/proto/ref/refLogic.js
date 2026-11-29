@@ -49,7 +49,7 @@ export function buildAddHash({ date, scan, id, dateSource } = {}) {
   return parts.join('&');
 }
 
-/** Hash routes: '' | plan | review | day=ISO&pane=itinerary|expenses[&edit=1] | add[&date=ISO][&scan=1][&dsrc=today|selected][&edit=ID] | ledger[&cat=..&pay=..&payer=..&person=..&focus=..] | charts | settings[&stage=plan|during|review] */
+/** Hash routes: '' | magazine | toc | plan | review | during | day=ISO&pane=itinerary|expenses[&edit=1] | add[&date=ISO][&scan=1][&dsrc=today|selected][&edit=ID] | ledger[&cat=..&pay=..&payer=..&person=..&focus=..] | charts | settings[&stage=magazine|plan|during|review] */
 export function parseRoute(hash) {
   const raw = String(hash || '').replace(/^#/, '');
   const q = new URLSearchParams(raw);
@@ -89,11 +89,18 @@ export function parseRoute(hash) {
     };
   }
   if (head === 'charts') return { screen: 'charts' };
+  if (head === 'magazine' || head === 'toc') return { screen: 'magazine' };
   if (head === 'during') return { screen: 'home' };
   if (head === 'plan' || head === 'review') return { screen: head };
   if (head === 'settings') {
     const rawStage = String(q.get('stage') || '').trim().toLowerCase();
-    const stage = rawStage === 'plan' || rawStage === 'review' || rawStage === 'during' ? rawStage : null;
+    const stage =
+      rawStage === 'plan' ||
+      rawStage === 'review' ||
+      rawStage === 'during' ||
+      rawStage === 'magazine'
+        ? rawStage
+        : null;
     return stage ? { screen: 'settings', stage } : { screen: 'settings' };
   }
   return { screen: 'home' };

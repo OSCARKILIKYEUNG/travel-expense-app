@@ -2304,3 +2304,123 @@
   }
 }
 /* /mobile-login-usable-viewport */
+
+/* ==========================================================================
+   Travel Magazine Hub & Chapter Openers (.jr-magazine-toc)
+   All colours strictly via rgb(var(--c-*)); no airmail; tape-safe gaps.
+   ========================================================================== */
+
+.jr-magazine-toc {
+  position: relative;
+}
+
+.jr-magazine-masthead {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  border: 1px solid rgb(var(--c-ink-soft) / 0.52);
+  background-color: rgb(var(--c-paper));
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--c-paper-shade) / 0.55) 0%,
+    rgb(var(--c-paper)) 68%,
+    rgb(var(--c-paper)) 100%
+  );
+  box-shadow:
+    0 1px 0 rgb(var(--c-ink-soft) / 0.16),
+    0 3px 10px rgb(var(--c-ink) / 0.06);
+}
+
+.jr-magazine-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+}
+
+.jr-magazine-page {
+  position: relative;
+  border-radius: 3px;
+  background-color: rgb(var(--c-paper));
+  box-shadow:
+    0 1px 0 rgb(var(--c-ink-soft) / 0.2),
+    2px 3px 0 rgb(var(--c-paper-shade)),
+    0 6px 14px rgb(var(--c-ink) / 0.08);
+}
+
+.jr-magazine-page--focused {
+  border-color: rgb(var(--c-route));
+  box-shadow:
+    0 0 0 1px rgb(var(--c-route) / 0.45),
+    2px 3px 0 rgb(var(--c-paper-shade)),
+    0 8px 18px rgb(var(--c-ink) / 0.12);
+}
+
+.jr-magazine-plate {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+  border: 1px solid rgb(var(--c-ink-soft) / 0.38);
+  background-color: rgb(var(--c-paper-shade));
+  aspect-ratio: 3 / 2;
+}
+
+@media (min-width: 1024px) {
+  .jr-magazine-plate {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+.jr-magazine-plate--slim {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px 2px 0 0;
+  border-bottom: 1px solid rgb(var(--c-ink-soft) / 0.25);
+  background-color: rgb(var(--c-paper-shade));
+  height: 108px;
+}
+
+@media (min-width: 1024px) {
+  .jr-magazine-plate--slim {
+    height: 132px;
+  }
+}
+
+.jr-magazine-plate-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.jr-magazine-plate-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--c-paper) / 0.08) 0%,
+    transparent 38%,
+    rgb(var(--c-paper) / 0.68) 78%,
+    rgb(var(--c-paper)) 100%
+  );
+}
+
+.jr-magazine-seal {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border: 1.5px solid rgb(var(--c-stamp));
+  border-radius: 2px;
+  background-color: rgb(var(--c-paper) / 0.96);
+  color: rgb(var(--c-stamp));
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--c-stamp) / 0.28),
+    1px 1px 0 rgb(var(--c-ink) / 0.08);
+  transform: rotate(-2.5deg);
+}
+

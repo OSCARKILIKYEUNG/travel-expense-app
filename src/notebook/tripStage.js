@@ -23,24 +23,30 @@ export function defaultTripStage(trip, todayIso) {
 /** Active product stage implied by a parsed hash route. */
 export function stageFromRoute(route) {
   const screen = route?.screen;
+  if (screen === 'magazine') return 'magazine';
   if (screen === 'plan' || screen === 'review') return screen;
   if (screen === 'settings') {
     const stage = route?.stage;
-    if (stage === 'plan' || stage === 'review' || stage === 'during') return stage;
+    if (stage === 'plan' || stage === 'review' || stage === 'during' || stage === 'magazine') {
+      return stage;
+    }
   }
   return 'during';
 }
 
-/** Landing hash (without #) for a stage. 旅途中 lands on #during (home). */
+/** Landing hash (without #) for a stage. 旅途中 lands on #during (home); 目錄 lands on #magazine. */
 export function stageHash(stage) {
+  if (stage === 'magazine') return 'magazine';
   if (stage === 'plan') return 'plan';
   if (stage === 'review') return 'review';
   return 'during';
 }
 
-/** Settings hash that can return to plan/review afterwards. */
+/** Settings hash that can return to magazine/plan/review afterwards. */
 export function settingsHash(stage) {
-  if (stage === 'plan' || stage === 'review') return `settings&stage=${stage}`;
+  if (stage === 'plan' || stage === 'review' || stage === 'magazine') {
+    return `settings&stage=${stage}`;
+  }
   return 'settings';
 }
 
@@ -49,17 +55,14 @@ export function midNavVisible(stage) {
 }
 
 /**
- * On an empty hash, apply the date default (plan/review).
- * Mid-trip default stays on home (`{ screen: 'home' }`).
- * Non-empty hashes are parsed as-is (explicit mid routes stay mid).
+ * Model A: On an empty hash, open the 3-page Travel Magazine Hub (`{ screen: 'magazine' }`),
+ * regardless of whether the trip is before / during / after today.
+ * Non-empty hashes are parsed as-is (explicit #plan, #during, #review, #ledger stay as-is).
  */
-export function resolveInitialRoute(hash, trip, todayIso) {
+export function resolveInitialRoute(hash, _trip, _todayIso) {
   const raw = String(hash || '').replace(/^#/, '');
   if (raw === '') {
-    const stage = defaultTripStage(trip, todayIso);
-    if (stage === 'plan') return { screen: 'plan' };
-    if (stage === 'review') return { screen: 'review' };
-    return { screen: 'home' };
+    return { screen: 'magazine' };
   }
   return null;
 }

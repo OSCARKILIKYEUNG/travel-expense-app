@@ -65,11 +65,27 @@ describe('NotebookApp currentWindowHash fallback', () => {
 });
 
 describe('NotebookApp D3 desktop navigation at lg', () => {
-  it('renders localized nav landmarks, aria-current="page", distinct testids, display:none breakpoint classes, and header → nav → main tab order', async () => {
+  it('opens page-magazine on empty hash and renders localized 4-tab nav landmarks on #during', async () => {
     window.location.hash = '';
     const trip = createRefTrip();
 
     await i18n.changeLanguage('zh-TW');
+    const hubRender = render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(NotebookApp, {
+          trip,
+          trips: [trip],
+          today: '2026-10-22',
+        }),
+      ),
+    );
+    expect(screen.getByTestId('page-magazine')).toBeTruthy();
+    expect(screen.queryByTestId('nav')).toBeNull();
+    hubRender.unmount();
+
+    window.location.hash = '#during';
     const { container, unmount } = render(
       createElement(
         I18nextProvider,
@@ -150,7 +166,7 @@ describe('NotebookApp D3 desktop navigation at lg', () => {
     unmount();
 
     // Verify English labels and landmark aria-label
-    window.location.hash = '';
+    window.location.hash = '#during';
     await i18n.changeLanguage('en');
     render(
       createElement(

@@ -285,7 +285,7 @@ describe('NotebookApp shell + navigation + JournalPage wiring (A4 part b)', () =
     const trip = createRefTrip();
 
     const homeHtml = renderToStaticMarkup(
-      createElement(NotebookApp, { trip, today: '2026-10-22', initialHash: '' }),
+      createElement(NotebookApp, { trip, today: '2026-10-22', initialHash: '#during' }),
     );
     expect(homeHtml).toContain('jr-notebook-shell jr-desk text-ink');
     expect(homeHtml).toContain('jr-page-frame jr-desk w-full lg:px-4 lg:py-5');

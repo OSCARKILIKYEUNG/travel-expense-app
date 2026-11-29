@@ -300,7 +300,7 @@ describe('adaptTripForNotebook & NotebookApp smoke render', () => {
   it('renders Home via NotebookApp with createRefTrip() containing data-testid="home"', () => {
     const trip = createRefTrip();
     const html = renderToStaticMarkup(
-      createElement(NotebookApp, { trip, today: '2026-10-22' }),
+      createElement(NotebookApp, { trip, today: '2026-10-22', initialHash: '#during' }),
     );
     expect(html).toContain('data-testid="home"');
     expect(html).toContain('data-testid="summary"');
@@ -311,7 +311,9 @@ describe('adaptTripForNotebook & NotebookApp smoke render', () => {
   });
 
   it('renders Home via NotebookApp in uncontrolled mock preview mode (?proto=notebook)', () => {
-    const html = renderToStaticMarkup(createElement(NotebookApp, { today: '2026-10-22' }));
+    const html = renderToStaticMarkup(
+      createElement(NotebookApp, { today: '2026-10-22', initialHash: '#during' }),
+    );
     expect(html).toContain('data-testid="home"');
     expect(html).toContain('data-testid="trip-switcher"');
   });
@@ -346,7 +348,11 @@ describe('adaptTripForNotebook & NotebookApp smoke render', () => {
 
   it('renders Home safely even when given an empty trip with no startDate or endDate', () => {
     const html = renderToStaticMarkup(
-      createElement(NotebookApp, { trip: { id: 'empty-1', name: '空白旅程' }, today: '2026-10-23' }),
+      createElement(NotebookApp, {
+        trip: { id: 'empty-1', name: '空白旅程' },
+        today: '2026-10-23',
+        initialHash: '#during',
+      }),
     );
     expect(html).toContain('data-testid="home"');
     expect(html).toContain('空白旅程');

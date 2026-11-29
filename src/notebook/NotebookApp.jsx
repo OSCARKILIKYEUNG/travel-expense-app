@@ -48,8 +48,10 @@ import Ledger from '../proto/ref/Ledger';
 import AddForm from '../proto/ref/AddForm';
 import ChartsView from '../proto/ref/ChartsView';
 import SettingsView, { buildMockTrip, validateNewTrip } from './SettingsView';
+import MagazineView from './MagazineView';
 import PlanView from './PlanView';
 import ReviewView from './ReviewView';
+import { dayCounter } from '../proto/shared/display';
 import {
   defaultTripStage,
   midNavVisible,
@@ -183,7 +185,7 @@ function useRoute(initialHash = '', trip, today) {
     if (typeof window === 'undefined') return;
     const raw = String(currentWindowHash(initialHash) || '').replace(/^#/, '');
     if (raw !== '') return;
-    const next = stageHash(defaultTripStage(trip, today));
+    const next = stageHash('magazine');
     if (next) go(next, true);
   }, [trip, today, initialHash]);
   return route;
@@ -316,6 +318,12 @@ export default function NotebookApp({
   const [toastFocus, setToastFocus] = useState(false);
   const [highlightId, setHighlightId] = useState(null);
   const [stickerId, setStickerId] = useState(null);
+  const [settingsFocusTarget, setSettingsFocusTarget] = useState(null);
+
+  const openSettingsForImport = useCallback((stage = 'plan') => {
+    setSettingsFocusTarget('import-calendar');
+    go(settingsHash(stage));
+  }, []);
 
   useEffect(() => {
     if (route.screen === 'day' && isValidISODate(route.day)) {
@@ -833,18 +841,20 @@ export default function NotebookApp({
       if (String(target.id) === String(trip.id)) return;
       if (onSelectTrip) {
         onSelectTrip(target.id);
+      } else if (isControlled) {
+        setLocalControlledTrip(target);
       } else {
         setMockActiveTripId(target.id);
       }
       setMonth(tripMonth(target, today));
       const curHash = currentWindowHash().replace(/^#/, '');
-      const nextHash = stageHash(defaultTripStage(target, today));
+      const nextHash = stageHash('magazine');
       if (nextHash !== curHash) {
         go(nextHash, true);
       }
       showToast(t('notebook.toast.tripSwitched', { name: target.name }));
     },
-    [trips, trip.id, today, onSelectTrip, showToast, t],
+    [trips, trip.id, today, onSelectTrip, isControlled, showToast, t],
   );
 
   const handleCreateTrip = useCallback(
@@ -1315,20 +1325,53 @@ export default function NotebookApp({
         calendarSource={calendarSource}
         onApplyCalendarImport={onApplyCalendarImport}
         onResetAccountTrialData={onResetAccountTrialData}
+        focusTarget={settingsFocusTarget}
+        onFocusHandled={() => setSettingsFocusTarget(null)}
+        returnStage={route.stage || null}
+        onReturnStage={route.stage ? () => go(stageHash(route.stage)) : undefined}
+      />
+    );
+  } else if (route.screen === 'magazine') {
+    body = (
+      <MagazineView
+        trip={trip}
+        today={today}
+        loginCoverId={loginCoverId}
+        onOpenPlan={() => go('plan')}
+        onOpenDuring={() => go('during')}
+        onOpenReview={() => go('review')}
+        onOpenPlanSettings={() => go(settingsHash('plan'))}
+        onOpenPlanImport={() => openSettingsForImport('plan')}
+        onOpenAdd={() => openAdd({ date: defaultExpenseDate(trip, today) })}
+        onOpenLedger={() => go('ledger')}
+        onOpenCharts={() => go('charts')}
+        onToast={showToast}
       />
     );
   } else if (route.screen === 'plan') {
     body = (
       <PlanView
         trip={trip}
+        today={today}
         onOpenSettings={() => go(settingsHash('plan'))}
+        onOpenImportExcel={() => openSettingsForImport('plan')}
+        onOpenDuring={() => go('during')}
+        onOpenDay={(iso, pane = 'itinerary') => openDay(iso, pane)}
         onGenerateDraft={handleGeneratePlan}
         onAdoptDays={handleAdoptDays}
         onToast={showToast}
       />
     );
   } else if (route.screen === 'review') {
-    body = <ReviewView trip={trip} onToast={showToast} />;
+    body = (
+      <ReviewView
+        trip={trip}
+        today={today}
+        onOpenLedger={() => go('ledger')}
+        onOpenDuring={() => go('during')}
+        onToast={showToast}
+      />
+    );
   } else {
     const homeDefaultDate = defaultExpenseDate(trip, today);
     body = (
@@ -1403,9 +1446,23 @@ export default function NotebookApp({
         onConfirm={(decisions) => finalizeDuplicateDialog(decisions)}
         onClose={() => finalizeDuplicateDialog({})}
       />
-      <Header trip={trip} trips={trips} onSelectTrip={selectTrip} tab={tab} stage={currentStage} />
+      <Header
+        trip={trip}
+        trips={trips}
+        onSelectTrip={selectTrip}
+        tab={tab}
+        stage={currentStage}
+        screen={route.screen}
+      />
       <main className="jr-notebook-main mx-auto w-full min-w-0 pb-[calc(var(--jr-mobile-nav-clearance)+env(safe-area-inset-bottom,0px))] lg:max-w-6xl lg:pb-10">
         <JournalPage pageNumber={pageNumber} dateLine={dateLine} spread={spread}>
+          <StageOverrideBanner
+            trip={trip}
+            today={today}
+            activeStage={currentStage}
+            screen={route.screen}
+            onReturn={(targetStage) => go(stageHash(targetStage))}
+          />
           {body}
         </JournalPage>
       </main>
@@ -1422,7 +1479,66 @@ export default function NotebookApp({
   );
 }
 
-function Header({ trip, trips, onSelectTrip, tab, stage = 'during' }) {
+function StageOverrideBanner({ trip, today, activeStage, screen, onReturn }) {
+  const { t } = useTranslation();
+  if (!activeStage || activeStage === 'magazine' || screen === 'magazine' || screen === 'settings') {
+    return null;
+  }
+  const defaultStage = defaultTripStage(trip, today);
+  if (activeStage === defaultStage) {
+    return null;
+  }
+
+  const counter =
+    isValidISODate(trip?.startDate) && isValidISODate(trip?.endDate) && isValidISODate(today)
+      ? dayCounter(trip, today)
+      : { n: 1, total: 1 };
+
+  let message = '';
+  let actionLabel = '';
+
+  if (activeStage === 'plan') {
+    if (defaultStage === 'during') {
+      message = t('notebook.stage.overridePlanDuring', { n: counter.n });
+      actionLabel = t('notebook.stage.returnTodayJournal');
+    } else {
+      message = t('notebook.stage.overridePlanAfter');
+      actionLabel = t('notebook.stage.returnTravelDiary');
+    }
+  } else if (activeStage === 'during') {
+    if (defaultStage === 'review') {
+      message = t('notebook.stage.overrideDuringAfter');
+      actionLabel = t('notebook.stage.returnTravelDiary');
+    } else {
+      message = t('notebook.stage.overrideDuringBefore', { n: counter.n });
+      actionLabel = t('notebook.stage.returnPlan');
+    }
+  } else if (activeStage === 'review') {
+    message = t('notebook.stage.overrideReviewBeforeOrDuring');
+    actionLabel = t('notebook.stage.returnCurrentStage');
+  }
+
+  if (!message) return null;
+
+  return (
+    <div
+      data-testid="stage-override-banner"
+      className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-dashed border-route/50 bg-paper-shade/85 px-3 py-1.5 text-xs text-ink lg:mx-auto lg:max-w-5xl"
+    >
+      <span className="font-sans leading-relaxed text-ink">{message}</span>
+      <button
+        type="button"
+        data-testid="stage-override-return"
+        onClick={() => onReturn?.(defaultStage)}
+        className="inline-flex min-h-9 shrink-0 items-center rounded-sm border border-route/45 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-route transition-colors hover:bg-route-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+      >
+        {actionLabel}
+      </button>
+    </div>
+  );
+}
+
+function Header({ trip, trips, onSelectTrip, tab, stage = 'during', screen = 'home' }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const menuWrapRef = useRef(null);
@@ -1452,17 +1568,20 @@ function Header({ trip, trips, onSelectTrip, tab, stage = 'during' }) {
     };
   }, [open]);
 
+  const isMagazineActive = stage === 'magazine' && screen !== 'settings';
+  const isSettingsActive = screen === 'settings';
+
   return (
     <header className="jr-cover-band sticky top-0 z-30">
       <span
         aria-hidden="true"
         className="jr-cover-stitch pointer-events-none select-none lg:hidden"
       />
-      <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-2 px-3 py-1.5 lg:min-h-16 lg:gap-4 lg:px-6 lg:py-2">
+      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5 lg:min-h-16 lg:flex-nowrap lg:gap-3 lg:px-6 lg:py-2">
         <button
           type="button"
           onClick={() => go(stageHash(stage))}
-          className="relative flex min-h-11 min-w-0 shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:order-1 lg:gap-2.5 lg:px-2"
+          className="order-1 relative flex min-h-11 min-w-0 shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:gap-2.5 lg:px-2"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-kraft/85 bg-paper text-route lg:h-9 lg:w-9 lg:border-ink-soft/65 lg:bg-paper-shade">
             <CompassIcon className="h-[18px] w-[18px] lg:h-5 lg:w-5" />
@@ -1479,7 +1598,7 @@ function Header({ trip, trips, onSelectTrip, tab, stage = 'during' }) {
           </span>
         </button>
 
-        <div className="relative min-w-0 shrink lg:order-3" ref={menuWrapRef}>
+        <div className="order-2 relative min-w-0 shrink" ref={menuWrapRef}>
           <button
             ref={btnRef}
             type="button"
@@ -1487,7 +1606,7 @@ function Header({ trip, trips, onSelectTrip, tab, stage = 'during' }) {
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="flex h-11 min-h-11 min-w-11 max-w-[11rem] sm:max-w-xs items-center gap-1.5 whitespace-nowrap rounded-sm border border-kraft/85 bg-paper px-2.5 py-1.5 text-sm font-bold text-ink shadow-sm transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:border-ink-soft/55 lg:bg-paper-shade lg:px-3.5"
+            className="flex h-11 min-h-11 min-w-11 max-w-[10rem] sm:max-w-xs items-center gap-1.5 whitespace-nowrap rounded-sm border border-kraft/85 bg-paper px-2.5 py-1.5 text-sm font-bold text-ink shadow-sm transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:border-ink-soft/55 lg:bg-paper-shade lg:px-3.5"
           >
             <span className="min-w-0 truncate font-hand">{trip.name}</span>
             <TriangleDownIcon className="h-3.5 w-3.5 shrink-0 text-kraft-ink lg:text-ink-soft" />
@@ -1536,9 +1655,43 @@ function Header({ trip, trips, onSelectTrip, tab, stage = 'during' }) {
           )}
         </div>
 
+        <StageSwitcher stage={stage} screen={screen} />
+
+        <div className="order-3 flex shrink-0 items-center gap-1.5 lg:order-4">
+          <button
+            type="button"
+            data-testid="stage-magazine"
+            aria-current={isMagazineActive ? 'page' : undefined}
+            onClick={() => go('magazine')}
+            className={`inline-flex h-11 min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm border px-2.5 font-hand text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
+              isMagazineActive
+                ? 'border-route bg-route-soft font-bold text-route'
+                : 'border-kraft/85 bg-paper font-semibold text-ink hover:bg-paper-shade lg:border-ink-soft/55'
+            }`}
+          >
+            {t('notebook.stage.magazine')}
+          </button>
+
+          {!midNavVisible(stage) && (
+            <button
+              type="button"
+              data-testid="header-settings"
+              aria-current={isSettingsActive ? 'page' : undefined}
+              onClick={() => go(settingsHash(stage))}
+              className={`inline-flex h-11 min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-2.5 font-hand text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
+                isSettingsActive
+                  ? 'border-route bg-route-soft font-bold text-route'
+                  : 'border-kraft/85 bg-paper font-semibold text-ink hover:bg-paper-shade lg:border-ink-soft/55'
+              }`}
+            >
+              <GearIcon className="h-4 w-4 shrink-0" />
+              <span>{t('notebook.stage.settingsBtn')}</span>
+            </button>
+          )}
+        </div>
+
         <DesktopNav tab={tab} stage={stage} />
       </div>
-      <StageSwitcher stage={stage} />
     </header>
   );
 }
@@ -1562,44 +1715,45 @@ function StageSwitcher({ stage }) {
     ['review', 'notebook.stage.review'],
   ];
   return (
-    <div className="border-t border-kraft/40 bg-paper/80">
-      <div
-        data-testid="stage-switcher"
-        role="tablist"
-        aria-label={t('notebook.stage.aria')}
-        className="mx-auto grid max-w-6xl grid-cols-3 gap-1 px-3 py-1 lg:px-6"
-      >
-        {items.map(([id, labelKey]) => {
-          const active = stage === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              data-testid={`stage-${id}`}
-              aria-selected={active}
-              onClick={() => go(stageHash(id))}
-              className={`flex min-h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-sm px-2 font-hand text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
-                active ? 'bg-route-soft font-bold text-route' : 'font-medium text-ink-soft hover:bg-paper-shade hover:text-ink'
-              }`}
-            >
-              {t(labelKey)}
-            </button>
-          );
-        })}
-      </div>
+    <div
+      data-testid="stage-switcher"
+      role="tablist"
+      aria-label={t('notebook.stage.aria')}
+      className="order-4 grid w-full grid-cols-3 gap-1 rounded-sm border border-kraft/50 bg-paper/90 p-0.5 lg:order-3 lg:w-auto lg:inline-flex lg:items-center lg:border-ink-soft/45 lg:bg-paper-shade/90"
+    >
+      {items.map(([id, labelKey]) => {
+        const active = stage === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            data-testid={`stage-${id}`}
+            aria-selected={active}
+            onClick={() => go(stageHash(id))}
+            className={`flex min-h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-sm px-2.5 font-hand text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
+              active
+                ? 'bg-route-soft font-bold text-route'
+                : 'font-medium text-ink-soft hover:bg-paper-shade hover:text-ink'
+            }`}
+          >
+            {t(labelKey)}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 function DesktopNav({ tab, stage = 'during' }) {
   const { t } = useTranslation();
+  if (!midNavVisible(stage)) return null;
   const items = navItems(stage);
   return (
     <nav
       data-testid="desktop-nav"
       aria-label={t('notebook.navAria')}
-      className="hidden lg:order-2 lg:flex lg:items-center lg:gap-2"
+      className="hidden lg:order-5 lg:flex lg:items-center lg:gap-1.5"
     >
       {items.map(([id, labelKey, hash, NavIcon]) => {
         const active = tab === id;
@@ -1610,7 +1764,7 @@ function DesktopNav({ tab, stage = 'during' }) {
             data-testid={`desktop-nav-${id}`}
             aria-current={active ? 'page' : undefined}
             onClick={() => go(hash)}
-            className={`jr-desktop-tab relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap border px-3.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
+            className={`jr-desktop-tab relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
               active
                 ? 'desk-tab-active jr-desktop-tab-active border-route/65 bg-route-soft/85 font-bold text-route'
                 : 'border-transparent font-medium text-ink-soft hover:bg-paper-shade/85 hover:text-ink'
@@ -1639,6 +1793,7 @@ function DesktopNav({ tab, stage = 'during' }) {
 
 function BottomNav({ tab, stage = 'during' }) {
   const { t } = useTranslation();
+  if (!midNavVisible(stage)) return null;
   const items = navItems(stage);
   const cols = items.length === 1 ? 'grid-cols-1' : 'grid-cols-4';
   return (
