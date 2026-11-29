@@ -6,6 +6,8 @@ import { DEFAULT_LOGIN_COVER_HEADLINE } from './loginCovers';
 export const CURL_COMMIT_THRESHOLD = 0.55;
 export const CURL_REST_AMOUNT = 0.12;
 export const DRAG_INTENT_DEADZONE_PX = 6;
+export const DEFAULT_SHEET_WIDTH_PX = 480;
+export const DEFAULT_SHEET_HEIGHT_PX = 656;
 
 /**
  * Pure geometric helper computing the continuous bottom-right paper corner fold
@@ -16,7 +18,13 @@ export const DRAG_INTENT_DEADZONE_PX = 6;
  */
 export function computeCurlGeometry(
   progress = 0,
-  { turningPage = false, reducedMotion = false, phase = 'idle' } = {},
+  {
+    turningPage = false,
+    reducedMotion = false,
+    phase = 'idle',
+    sheetWidth = DEFAULT_SHEET_WIDTH_PX,
+    sheetHeight = DEFAULT_SHEET_HEIGHT_PX,
+  } = {},
 ) {
   const clampedProgress = Math.max(0, Math.min(1, Number(progress) || 0));
   let visualCurl = CURL_REST_AMOUNT;
@@ -41,6 +49,15 @@ export function computeCurlGeometry(
   const shadowApexX = Number(Math.max(0, apexX - 2.4 - visualCurl * 4.5).toFixed(2));
   const shadowApexY = Number(Math.max(0, apexY - 1.2 - visualCurl * 3.8).toFixed(2));
 
+  const safeW = Number(sheetWidth) > 40 ? Number(sheetWidth) : DEFAULT_SHEET_WIDTH_PX;
+  const safeH = Number(sheetHeight) > 40 ? Number(sheetHeight) : DEFAULT_SHEET_HEIGHT_PX;
+  const dxPx = (cutX / 100) * safeW;
+  const dyPx = (cutY / 100) * safeH;
+  const creaseAngleRad = Math.atan2(-dyPx, dxPx);
+  const creaseAngleDeg = Number(((creaseAngleRad * 180) / Math.PI).toFixed(2));
+  const flapClipPath = `polygon(${apexX}% ${apexY}%, 100% ${foldRightY}%, ${foldBottomX}% 100%)`;
+  const flapReflectTransform = `rotate(${creaseAngleDeg}deg) scaleY(-1) rotate(${-creaseAngleDeg}deg)`;
+
   return {
     progress: Number(clampedProgress.toFixed(3)),
     visualCurl: Number(visualCurl.toFixed(3)),
@@ -51,7 +68,10 @@ export function computeCurlGeometry(
     foldRightY,
     apexX,
     apexY,
+    creaseAngleDeg,
     coverClipPath: `polygon(0% 0%, 100% 0%, 100% ${foldRightY}%, ${foldBottomX}% 100%, 0% 100%)`,
+    flapClipPath,
+    flapReflectTransform,
     flapPoints: `${apexX},${apexY} 100,${foldRightY} ${foldBottomX},100`,
     shadowPoints: `${shadowApexX},${shadowApexY} 100,${foldRightY} 100,100 ${foldBottomX},100`,
   };
@@ -74,6 +94,7 @@ export default function MagazineCoverView({
   password = '',
   submitting = false,
   turningPage = false,
+  turnAborting = false,
   reducedMotion = false,
   inlineError = '',
   inlineSuccess = '',
@@ -92,6 +113,7 @@ export default function MagazineCoverView({
   onPasswordChange,
   onSubmit,
   onPageCurlSubmit,
+  onDragThresholdCommit,
   onCancelPending,
   onTurnAnimationEnd,
   onGoogleSignIn,
@@ -106,6 +128,8 @@ export default function MagazineCoverView({
   const { t, i18n } = useTranslation();
   const isBusy = submitting || turningPage || oauthGoogleLoading;
   const isPendingAuth = (submitting || oauthGoogleLoading) && !turningPage;
+  const isOptimisticTurnPending = submitting && turningPage;
+  const canCancelPendingAuth = isPendingAuth || isOptimisticTurnPending;
   const currentSubView = pendingPasswordReset
     ? 'reset-sent'
     : pendingEmail
@@ -137,10 +161,17 @@ export default function MagazineCoverView({
     clampedInitialCurl > 0 ? 'dragging' : 'idle',
   );
   const [lastPointerType, setLastPointerType] = useState('');
+  const [focusModality, setFocusModality] = useState('');
   const [submitCount, setSubmitCount] = useState(0);
   const [lastSubmitSource, setLastSubmitSource] = useState('');
+  const [sheetMetrics, setSheetMetrics] = useState({
+    sheetWidth: DEFAULT_SHEET_WIDTH_PX,
+    sheetHeight: DEFAULT_SHEET_HEIGHT_PX,
+    overlayHeight: 224,
+  });
 
   const sheetRef = useRef(null);
+  const leafRef = useRef(null);
   const overlayRef = useRef(null);
   const primarySurfaceRef = useRef(null);
   const turningStatusRef = useRef(null);
@@ -151,6 +182,11 @@ export default function MagazineCoverView({
   const wasBusyRef = useRef(isBusy);
   const prevSubViewRef = useRef(currentSubView);
   const wasSubmittingRef = useRef(submitting);
+  const wasTurningRef = useRef(turningPage);
+  // Previous committed turningPage. Updated during render so the true→false
+  // flip can read the leaf while the turning class is still on the DOM.
+  // StrictMode's second render sees this already advanced and does not sample again.
+  const prevTurningPageRef = useRef(turningPage);
   const prevInlineErrorRef = useRef(inlineError);
   const mountedRef = useRef(true);
   const interactionEpochRef = useRef(0);
@@ -161,8 +197,33 @@ export default function MagazineCoverView({
   const suppressNextClickRef = useRef(false);
   const cancelledPointerIdRef = useRef(null);
   const formEnterHandledRef = useRef(false);
-  const liveStateRef = useRef({ turningPage, submitting, oauthGoogleLoading });
-  liveStateRef.current = { turningPage, submitting, oauthGoogleLoading };
+  const liveStateRef = useRef({ turningPage, turnAborting, submitting, oauthGoogleLoading });
+  liveStateRef.current = { turningPage, turnAborting, submitting, oauthGoogleLoading };
+
+  const captureLeafAbortFromTransform = () => {
+    const leaf = leafRef.current;
+    if (!leaf || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+      return;
+    }
+    try {
+      const computed = window.getComputedStyle(leaf);
+      const currentTransform = computed?.transform;
+      if (currentTransform && currentTransform !== 'none') {
+        leaf.style.setProperty('--mc-leaf-abort-from', currentTransform);
+      } else {
+        leaf.style.setProperty('--mc-leaf-abort-from', 'rotateY(-96deg)');
+      }
+    } catch {
+      // Safe ignore in synthetic environments
+    }
+  };
+
+  // Sample before commit removes mc-cover-sheet--turning. The wasTurning
+  // effect runs after that class is gone, when getComputedStyle is none.
+  if (prevTurningPageRef.current && !turningPage) {
+    captureLeafAbortFromTransform();
+  }
+  prevTurningPageRef.current = turningPage;
 
   const advanceInteractionEpoch = () => {
     const nextEpoch = interactionEpochRef.current + 1;
@@ -290,7 +351,10 @@ export default function MagazineCoverView({
   };
 
   const handleCancelPending = () => {
-    if (!isPendingAuth) return;
+    if (!canCancelPendingAuth) return;
+    if (turningPage) {
+      captureLeafAbortFromTransform();
+    }
     advanceInteractionEpoch();
     if (springTimerRef.current) {
       clearTimeout(springTimerRef.current);
@@ -301,11 +365,67 @@ export default function MagazineCoverView({
     dragSessionRef.current.pointerId = null;
     dragSessionRef.current.progress = 0;
     setCurlProgress(0);
-    setCurlPhase('idle');
+    setCurlPhase(turningPage ? 'turn-abort' : 'idle');
     if (typeof onCancelPending === 'function') {
       onCancelPending();
     }
   };
+
+  const syncSheetMetrics = () => {
+    const sheetEl = sheetRef.current;
+    const overlayEl = overlayRef.current;
+    const nextW =
+      sheetEl && typeof sheetEl.getBoundingClientRect === 'function'
+        ? sheetEl.getBoundingClientRect().width || sheetEl.offsetWidth || DEFAULT_SHEET_WIDTH_PX
+        : DEFAULT_SHEET_WIDTH_PX;
+    const nextH =
+      sheetEl && typeof sheetEl.getBoundingClientRect === 'function'
+        ? sheetEl.getBoundingClientRect().height || sheetEl.offsetHeight || DEFAULT_SHEET_HEIGHT_PX
+        : DEFAULT_SHEET_HEIGHT_PX;
+    const nextOverlayH =
+      overlayEl && typeof overlayEl.getBoundingClientRect === 'function'
+        ? overlayEl.getBoundingClientRect().height || overlayEl.offsetHeight || 224
+        : 224;
+    const safeW = Number(nextW) > 40 ? Number(nextW.toFixed(2)) : DEFAULT_SHEET_WIDTH_PX;
+    const safeH = Number(nextH) > 40 ? Number(nextH.toFixed(2)) : DEFAULT_SHEET_HEIGHT_PX;
+    const safeOverlayH = Number(nextOverlayH) > 20 ? Number(nextOverlayH.toFixed(2)) : 224;
+    setSheetMetrics((prev) => {
+      if (
+        prev.sheetWidth === safeW &&
+        prev.sheetHeight === safeH &&
+        prev.overlayHeight === safeOverlayH
+      ) {
+        return prev;
+      }
+      return {
+        sheetWidth: safeW,
+        sheetHeight: safeH,
+        overlayHeight: safeOverlayH,
+      };
+    });
+  };
+
+  useEffect(() => {
+    syncSheetMetrics();
+    const handleResize = () => syncSheetMetrics();
+    window.addEventListener('resize', handleResize);
+    let observer = null;
+    if (typeof window.ResizeObserver === 'function') {
+      try {
+        observer = new window.ResizeObserver(() => syncSheetMetrics());
+        if (sheetRef.current) observer.observe(sheetRef.current);
+        if (overlayRef.current) observer.observe(overlayRef.current);
+      } catch {
+        // Safe ignore in synthetic environments
+      }
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (observer && typeof observer.disconnect === 'function') {
+        observer.disconnect();
+      }
+    };
+  }, [currentSubView, mode, inlineError, inlineSuccess, isBusy]);
 
   // Sync when initialCurlProgress prop changes (e.g. DEV harness inspection)
   useEffect(() => {
@@ -361,13 +481,23 @@ export default function MagazineCoverView({
       pendingCancelBtnRef.current.inert = false;
       pendingCancelBtnRef.current.removeAttribute('inert');
     }
-  }, [isBusy, isPendingAuth, mode, showForgotPassword, pendingEmail, pendingPasswordReset]);
+  }, [
+    isBusy,
+    isPendingAuth,
+    isOptimisticTurnPending,
+    mode,
+    showForgotPassword,
+    pendingEmail,
+    pendingPasswordReset,
+  ]);
 
-  // When turningPage activates or auth finishes with error/idle, sync curl phase & deliberate focus handoff
+  // When turningPage activates or auth finishes with error/abort/idle, sync curl phase & deliberate focus handoff
   useEffect(() => {
     const wasSubmitting = wasSubmittingRef.current;
+    const wasTurning = wasTurningRef.current;
     const prevInlineError = prevInlineErrorRef.current;
     wasSubmittingRef.current = submitting;
+    wasTurningRef.current = turningPage;
     prevInlineErrorRef.current = inlineError;
 
     if (turningPage) {
@@ -377,7 +507,28 @@ export default function MagazineCoverView({
         springTimerRef.current = null;
       }
       setCurlPhase('turning');
-    } else if (
+      return;
+    }
+
+    if (wasTurning && !turningPage) {
+      advanceInteractionEpoch();
+      if (springTimerRef.current) {
+        clearTimeout(springTimerRef.current);
+        springTimerRef.current = null;
+      }
+      if (!dragSessionRef.current.active) {
+        setCurlProgress(0);
+        setCurlPhase(turnAborting ? 'turn-abort' : 'idle');
+      }
+      return;
+    }
+
+    if (!turnAborting && curlPhase === 'turn-abort' && !dragSessionRef.current.active) {
+      setCurlPhase('idle');
+      return;
+    }
+
+    if (
       curlPhase === 'awaiting-auth' &&
       ((inlineError && inlineError !== prevInlineError) || (wasSubmitting && !submitting))
     ) {
@@ -385,7 +536,7 @@ export default function MagazineCoverView({
       setCurlProgress(0);
       setCurlPhase('idle');
     }
-  }, [turningPage, submitting, inlineError, curlPhase]);
+  }, [turningPage, turnAborting, submitting, inlineError, curlPhase]);
 
   useEffect(() => {
     const wasBusy = wasBusyRef.current;
@@ -534,6 +685,7 @@ export default function MagazineCoverView({
 
   const startCornerDrag = ({ source, pointerId, pointerType, clientX, clientY }) => {
     if (isBusy) return;
+    syncSheetMetrics();
     const epoch = advanceInteractionEpoch();
     if (springTimerRef.current) {
       clearTimeout(springTimerRef.current);
@@ -629,10 +781,28 @@ export default function MagazineCoverView({
 
     if (finalProgress >= CURL_COMMIT_THRESHOLD) {
       const submitEpoch = advanceInteractionEpoch();
+      const payload = {
+        preventDefault() {},
+        gestureCommit: true,
+        pointerType: pType,
+        progress: finalProgress,
+        interactionEpoch: submitEpoch,
+      };
+      if (typeof onDragThresholdCommit === 'function') {
+        const canStartTurn = onDragThresholdCommit(payload);
+        if (canStartTurn === false) {
+          triggerSpringback({ restoreFocus: true });
+          return;
+        }
+      }
       setCurlProgress(finalProgress);
       setCurlPhase('awaiting-auth');
-      const onSettled = () => {
+      const onSettled = (result) => {
         if (!mountedRef.current || interactionEpochRef.current !== submitEpoch) {
+          return;
+        }
+        if (result === false && !liveStateRef.current.turnAborting) {
+          triggerSpringback({ restoreFocus: true });
           return;
         }
         // If auth did not enter turningPage and is not still submitting, spring back to cover
@@ -643,21 +813,13 @@ export default function MagazineCoverView({
         ) {
           advanceInteractionEpoch();
           setCurlProgress(0);
-          setCurlPhase('idle');
+          setCurlPhase(liveStateRef.current.turnAborting ? 'turn-abort' : 'idle');
         }
       };
-      Promise.resolve(
-        invokeSubmit(
-          {
-            preventDefault() {},
-            gestureCommit: true,
-            pointerType: pType,
-            progress: finalProgress,
-            interactionEpoch: submitEpoch,
-          },
-          'drag',
-        ),
-      ).then(onSettled, onSettled);
+      Promise.resolve(invokeSubmit(payload, 'drag')).then(
+        onSettled,
+        () => onSettled(undefined),
+      );
       return;
     }
 
@@ -687,6 +849,17 @@ export default function MagazineCoverView({
   useEffect(() => {
     const handleWindowKeyDown = (e) => {
       if (e.defaultPrevented) return;
+      if (
+        e.key === 'Tab' ||
+        e.key === 'Enter' ||
+        e.key === ' ' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        setFocusModality('keyboard');
+      }
       if (dragSessionRef.current.active) {
         if (e.key === 'Tab') {
           e.preventDefault();
@@ -700,7 +873,7 @@ export default function MagazineCoverView({
           return;
         }
       }
-      if (isPendingAuth && e.key === 'Escape') {
+      if (canCancelPendingAuth && e.key === 'Escape') {
         e.preventDefault();
         handleCancelPending();
         return;
@@ -730,6 +903,10 @@ export default function MagazineCoverView({
   const handleCornerPointerDown = (e) => {
     if (isBusy) return;
     if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return;
+    setFocusModality('pointer');
+    if (e.currentTarget && typeof e.currentTarget.setAttribute === 'function') {
+      e.currentTarget.setAttribute('data-focus-modality', 'pointer');
+    }
     const nextPointerId = e.pointerId ?? 1;
     if (
       dragSessionRef.current.active &&
@@ -821,6 +998,10 @@ export default function MagazineCoverView({
   };
 
   const handleCornerBlur = (e) => {
+    setFocusModality('');
+    if (e?.currentTarget && typeof e.currentTarget.removeAttribute === 'function') {
+      e.currentTarget.removeAttribute('data-focus-modality');
+    }
     if (!dragSessionRef.current.active) return;
     const nextFocused = e?.relatedTarget;
     cancelCornerDrag(null, { restoreFocus: !nextFocused });
@@ -830,6 +1011,10 @@ export default function MagazineCoverView({
     if (isBusy || dragSessionRef.current.active) return;
     const touch = e.touches && e.touches[0];
     if (!touch) return;
+    setFocusModality('pointer');
+    if (e.currentTarget && typeof e.currentTarget.setAttribute === 'function') {
+      e.currentTarget.setAttribute('data-focus-modality', 'pointer');
+    }
     startCornerDrag({
       source: 'touch',
       pointerId: touch.identifier ?? 0,
@@ -860,6 +1045,20 @@ export default function MagazineCoverView({
   // Accessible non-gesture keyboard / AT equivalent (Enter / Space or synthetic AT click)
   // plus safe drag abandonment when Tab or Escape is pressed while pointer drag is held
   const handleCornerKeyDown = (e) => {
+    if (
+      e.key === 'Tab' ||
+      e.key === 'Enter' ||
+      e.key === ' ' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight'
+    ) {
+      setFocusModality('keyboard');
+      if (e.currentTarget && typeof e.currentTarget.setAttribute === 'function') {
+        e.currentTarget.setAttribute('data-focus-modality', 'keyboard');
+      }
+    }
     if (dragSessionRef.current.active) {
       if (e.key === 'Tab') {
         e.preventDefault();
@@ -973,7 +1172,7 @@ export default function MagazineCoverView({
   };
 
   const handleStatusKeyDown = (e) => {
-    if (isPendingAuth && e.key === 'Escape') {
+    if (canCancelPendingAuth && e.key === 'Escape') {
       e.preventDefault();
       handleCancelPending();
       return;
@@ -1049,20 +1248,54 @@ export default function MagazineCoverView({
     );
   }
 
-  const effectivePhase = turningPage ? 'turning' : curlPhase;
+  const effectivePhase = turningPage
+    ? 'turning'
+    : curlPhase === 'dragging' || curlPhase === 'springback' || curlPhase === 'awaiting-auth'
+      ? curlPhase
+      : turnAborting
+        ? 'turn-abort'
+        : curlPhase;
   const geom = computeCurlGeometry(curlProgress, {
     turningPage,
     reducedMotion,
     phase: effectivePhase,
+    sheetWidth: sheetMetrics.sheetWidth,
+    sheetHeight: sheetMetrics.sheetHeight,
   });
+  const isCurlOpening =
+    !reducedMotion &&
+    (geom.visualCurl > CURL_REST_AMOUNT + 0.005 ||
+      effectivePhase === 'dragging' ||
+      effectivePhase === 'awaiting-auth' ||
+      effectivePhase === 'springback' ||
+      effectivePhase === 'turn-abort' ||
+      (effectivePhase === 'turning' && geom.progress > 0));
+  const cutYOverlayPx = Number(
+    ((geom.cutY / 100) * sheetMetrics.sheetHeight).toFixed(2),
+  );
+  const overlayClipStyle = isCurlOpening
+    ? {
+        '--mc-curl-fold-x': `${geom.foldBottomX}%`,
+        '--mc-curl-cut-y': `${cutYOverlayPx}px`,
+      }
+    : hasCoverImage
+      ? {
+          '--mc-curl-fold-x': `${geom.foldBottomX}%`,
+          '--mc-curl-cut-y': `${Number((geom.cutY * 6.56).toFixed(2))}px`,
+        }
+      : undefined;
 
   const sheetTurnClass = turningPage
     ? reducedMotion
       ? 'mc-cover-sheet mc-cover-sheet--fade'
       : 'mc-cover-sheet mc-cover-sheet--turning'
-    : 'mc-cover-sheet';
+    : effectivePhase === 'turn-abort'
+      ? reducedMotion
+        ? 'mc-cover-sheet mc-cover-sheet--fade-abort'
+        : 'mc-cover-sheet mc-cover-sheet--turn-abort'
+      : 'mc-cover-sheet';
   const surfaceSpringClass =
-    effectivePhase === 'springback' && !reducedMotion
+    (effectivePhase === 'springback' || effectivePhase === 'turn-abort') && !reducedMotion
       ? 'mc-cover-surface mc-cover-surface--springback'
       : 'mc-cover-surface';
   const primaryCornerText =
@@ -1101,7 +1334,7 @@ export default function MagazineCoverView({
           {/* Safe, unpersonalized inner notebook page revealed only under the curled cover corner */}
           <div
             data-testid="auth-next-page-preview"
-            aria-hidden="true"
+            aria-hidden={isOptimisticTurnPending ? undefined : 'true'}
             className="mc-next-page-preview flex flex-col justify-between p-5"
           >
             <div className="flex items-center justify-between border-b border-ink-soft/25 pb-2 text-xs font-hand text-ink-muted">
@@ -1116,7 +1349,21 @@ export default function MagazineCoverView({
               </p>
               <p>FIELD NOTES &amp; SKETCHBOOK</p>
             </div>
-            <div className="flex items-center justify-end gap-3 border-t border-ink-soft/25 pt-2 text-xs font-serifDisplay tracking-widest text-route">
+            <div className="flex items-center justify-between gap-3 border-t border-ink-soft/25 pt-2 text-xs font-serifDisplay tracking-widest text-route">
+              {isOptimisticTurnPending ? (
+                <button
+                  ref={pendingCancelBtnRef}
+                  type="button"
+                  data-testid="auth-pending-cancel-btn"
+                  aria-label={t('auth.cancelPendingAria')}
+                  onClick={handleCancelPending}
+                  className="mc-pending-cancel-btn mc-pending-cancel-btn--static min-h-[44px] min-w-[44px] text-sm font-semibold pointer-events-auto"
+                >
+                  {t('auth.cancelPending')}
+                </button>
+              ) : (
+                <span aria-hidden="true" />
+              )}
               <span>p. 01</span>
             </div>
           </div>
@@ -1128,6 +1375,7 @@ export default function MagazineCoverView({
           />
 
           <div
+            ref={leafRef}
             data-testid="auth-cover-leaf"
             onAnimationEnd={(e) => {
               if (e && e.target !== e.currentTarget) return;
@@ -1301,7 +1549,7 @@ export default function MagazineCoverView({
               <linearGradient id="mc-curl-flap-grad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="rgb(var(--c-paper))" />
                 <stop offset="58%" stopColor="rgb(var(--c-paper-shade))" />
-                <stop offset="100%" stopColor="rgb(var(--c-kraft) / 0.55)" />
+                <stop offset="100%" stopColor="rgb(var(--c-desk))" />
               </linearGradient>
             </defs>
             {/* Cast shadow beneath the lifted corner flap */}
@@ -1331,11 +1579,22 @@ export default function MagazineCoverView({
             />
           </svg>
 
+          {isCurlOpening ? (
+            <div
+              data-testid="auth-flap-type"
+              data-crease-angle-deg={String(geom.creaseAngleDeg)}
+              aria-hidden="true"
+              style={{ clipPath: geom.flapClipPath }}
+              className="mc-flap-type pointer-events-none select-none"
+            />
+          ) : null}
+
           {/* Bottom ~25% compact editorial login overlay directly over lower coastal negative space */}
           <section
             ref={overlayRef}
             data-testid="auth-login-overlay"
             data-cover-layout="full-bleed-single-cover"
+            data-curl-clipping={isCurlOpening ? 'true' : 'false'}
             aria-label={t('auth.coverPanelEyebrow')}
             onFocusCapture={(e) => {
               if (
@@ -1346,16 +1605,11 @@ export default function MagazineCoverView({
                 lastInteractiveControlRef.current = e.target;
               }
             }}
-            style={
-              hasCoverImage
-                ? {
-                    '--mc-curl-fold-x': `${geom.foldBottomX}%`,
-                    '--mc-curl-cut-y': `${Number((geom.cutY * 6.56).toFixed(2))}px`,
-                  }
-                : undefined
-            }
+            style={overlayClipStyle}
             className={`mc-login-overlay${
               hasCoverImage ? ' mc-login-overlay--cover-wash' : ''
+            }${
+              isCurlOpening ? ' mc-login-overlay--curl-clipping' : ''
             } shrink-0 w-full px-3 pt-1.5 pb-1.5 sm:px-4 sm:py-2 text-ink`}
           >
             {turningPage ? (
@@ -1767,6 +2021,7 @@ export default function MagazineCoverView({
                       ref={primarySurfaceRef}
                       type="button"
                       data-testid="auth-primary-surface"
+                      data-focus-modality={focusModality || undefined}
                       data-curl-progress={String(geom.progress)}
                       data-curl-phase={effectivePhase}
                       data-submit-count={String(submitCount)}

@@ -837,10 +837,23 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     expect(focusVisibleRule).toContain('outline: 2px solid rgb(var(--c-route))');
     expect(focusVisibleRule).toContain('outline-offset: 2px');
 
-    // Simultaneous keyboard focus-visible + pointer hover/active must preserve painted 2px solid outline
+    // Simultaneous keyboard focus-visible + pointer hover/active must preserve painted 2px solid outline,
+    // while pointer modality drops the focus outline during mouse/touch press/drag
     expect(css).toContain('.mc-primary-corner-surface:focus-visible:hover:not(:disabled)');
     expect(css).toContain('.mc-primary-corner-surface:focus-visible:active:not(:disabled)');
+    expect(css).toContain('.mc-primary-corner-surface[data-focus-modality="pointer"]:focus-visible');
     expect(css).toContain('@media (forced-colors: active)');
+
+    // Leaf must stay opaque (no opacity animations on .mc-cover-leaf / .mc-leaf-front / .mc-leaf-back in normal turn/abort)
+    expect(css).not.toContain('mc-leaf-back-turn');
+    expect(css).not.toContain('mc-leaf-back-turn-abort');
+    const turnKeyframesMatch = css.match(/@keyframes\s+mc-paper-curl-turn\s*\{([\s\S]*?)\n\}/);
+    expect(turnKeyframesMatch?.[1] || '').toContain('rotateY(0deg)');
+    expect(turnKeyframesMatch?.[1] || '').toContain('rotateY(-180deg)');
+    expect(turnKeyframesMatch?.[1] || '').not.toContain('opacity');
+    const abortKeyframesMatch = css.match(/@keyframes\s+mc-paper-curl-turn-abort\s*\{([\s\S]*?)\n\}/);
+    expect(abortKeyframesMatch?.[1] || '').toContain('rotateY(0deg)');
+    expect(abortKeyframesMatch?.[1] || '').not.toContain('opacity');
   });
 
   it('cancels active pointer drag and releases pointer capture on keyboard Tab/Escape or blur abandonment, preventing late threshold commit and keeping focus off BODY', () => {
@@ -1399,7 +1412,7 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     curlBtn.releasePointerCapture = vi.fn((id) => capturedIds.delete(id));
     curlBtn.hasPointerCapture = vi.fn((id) => capturedIds.has(id));
 
-    // 1) Pointer threshold drag 1 -> pending -> cancel via Escape -> new held pointer drag -> old Promise 1 resolves
+    // 1) Pointer threshold drag 1 -> optimistic turning -> cancel via Escape -> new held pointer drag -> old Promise 1 resolves
     fireEvent.pointerDown(curlBtn, {
       pointerId: 1,
       pointerType: 'mouse',
@@ -1421,10 +1434,12 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     });
 
     expect(authState.signIn).toHaveBeenCalledTimes(1);
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
     expect(backdrop.getAttribute('data-curl-progress')).toBe('0');
 
     // Start new held pointer drag (pointerId 2) to ~0.314 progress
@@ -1472,7 +1487,7 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     expect(authState.signIn).toHaveBeenCalledTimes(1);
     expect(curlBtn.hasPointerCapture(2)).toBe(false);
 
-    // 2) Pointer threshold drag 2 -> pending -> cancel via Escape -> new held pointer drag -> old Promise 2 rejects
+    // 2) Pointer threshold drag 2 -> optimistic turning -> cancel via Escape -> new held pointer drag -> old Promise 2 rejects
     fireEvent.pointerDown(curlBtn, {
       pointerId: 3,
       pointerType: 'mouse',
@@ -1494,10 +1509,12 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     });
 
     expect(authState.signIn).toHaveBeenCalledTimes(2);
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
 
     fireEvent.pointerDown(curlBtn, {
       pointerId: 4,
@@ -1548,10 +1565,12 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     });
 
     expect(authState.signIn).toHaveBeenCalledTimes(3);
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
 
     fireEvent.click(screen.getByTestId('auth-pending-cancel-btn'));
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
 
     fireEvent.touchStart(curlBtn, {
       touches: [{ identifier: 1, clientX: 360, clientY: 640 }],
@@ -1581,7 +1600,8 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
       changedTouches: [{ identifier: 1, clientX: 160, clientY: 500 }],
     });
     expect(authState.signIn).toHaveBeenCalledTimes(4);
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
 
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.touchStart(curlBtn, {
@@ -1604,7 +1624,7 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     expect(authState.signIn).toHaveBeenCalledTimes(4);
   });
 
-  it('preserves a newer threshold awaiting-auth curl when an older canceled or timed-out Promise settles (both resolve and reject)', async () => {
+  it('preserves a newer threshold optimistic turning state when an older canceled or timed-out Promise settles (both resolve and reject)', async () => {
     vi.useFakeTimers();
     let rejectOldAttempt1;
     let resolveOldAttempt2;
@@ -1641,35 +1661,41 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     const curlBtn = screen.getByTestId('auth-primary-surface');
     const backdrop = screen.getByTestId('auth-magazine-backdrop');
 
-    // Attempt 1 via threshold drag -> cancel via Escape
+    // Attempt 1 via threshold drag -> starts optimistic turn -> cancel via Escape
     fireEvent.pointerDown(curlBtn, { pointerId: 1, clientX: 360, clientY: 640 });
     fireEvent.pointerMove(curlBtn, { pointerId: 1, clientX: 150, clientY: 510 });
     fireEvent.pointerUp(curlBtn, { pointerId: 1, clientX: 150, clientY: 510 });
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
 
     // Attempt 2 via threshold drag -> let 12s timeout expire
     fireEvent.pointerDown(curlBtn, { pointerId: 2, clientX: 360, clientY: 640 });
     fireEvent.pointerMove(curlBtn, { pointerId: 2, clientX: 150, clientY: 510 });
     fireEvent.pointerUp(curlBtn, { pointerId: 2, clientX: 150, clientY: 510 });
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
 
     await act(async () => {
       vi.advanceTimersByTime(AUTH_PENDING_TIMEOUT_MS);
     });
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
     expect(backdrop.getAttribute('data-curl-progress')).toBe('0');
 
-    // Attempt 3 via threshold drag -> now actively pending in awaiting-auth
+    // Attempt 3 via threshold drag -> now actively turning + pending auth
     fireEvent.pointerDown(curlBtn, { pointerId: 3, clientX: 360, clientY: 640 });
     fireEvent.pointerMove(curlBtn, { pointerId: 3, clientX: 140, clientY: 500 });
     fireEvent.pointerUp(curlBtn, { pointerId: 3, clientX: 140, clientY: 500 });
 
     const pendingProgress = Number(backdrop.getAttribute('data-curl-progress'));
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
     expect(pendingProgress).toBeGreaterThanOrEqual(CURL_COMMIT_THRESHOLD);
-    expect(screen.getByTestId('auth-submitting-status')).toBeTruthy();
+    expect(screen.getByTestId('auth-turning-status')).toBeTruthy();
+    expect(screen.getByTestId('auth-pending-cancel-btn')).toBeTruthy();
 
     // Settle both old Attempt 1 (reject) and old Attempt 2 (resolve) while Attempt 3 is pending
     await act(async () => {
@@ -1680,21 +1706,25 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
       });
     });
 
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('awaiting-auth');
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
     expect(Number(backdrop.getAttribute('data-curl-progress'))).toBe(pendingProgress);
-    expect(screen.getByTestId('auth-submitting-status')).toBeTruthy();
+    expect(screen.getByTestId('auth-turning-status')).toBeTruthy();
     expect(screen.queryByTestId('auth-error-alert')).toBeNull();
+    expect(mockNavigate).not.toHaveBeenCalled();
 
-    // Now resolve active Attempt 3 with confirmed session -> transitions to turning
+    // Now resolve active Attempt 3 with confirmed session and finish turn -> navigates once
     const confirmed = makeConfirmedSession();
     await act(async () => {
       resolveActiveAttempt3({
         data: { session: confirmed, user: confirmed.user },
         error: null,
       });
+      vi.advanceTimersByTime(PAGE_TURN_DURATION_MS);
     });
 
-    expect(backdrop.getAttribute('data-curl-phase')).toBe('turning');
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/charts', { replace: true });
   });
 
   it('prevents stale springback timers, click-suppression timers, and stale pointerIds from clobbering newer drags, focus, or submits', async () => {
@@ -2100,6 +2130,536 @@ describe('Magazine-cover Auth page (Phase 1)', () => {
     } finally {
       window.history.replaceState({}, '', originalUrl);
     }
+  });
+
+  it('starts the leaf turn immediately on a threshold drag with filled fields, joins with auth settlement in either order, and navigates only once after both complete', async () => {
+    vi.useFakeTimers();
+
+    // Case A: Auth resolves first, then PAGE_TURN_DURATION_MS elapses -> navigate once
+    let resolveAuthA;
+    authState.signIn.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAuthA = resolve;
+        }),
+    );
+
+    const { unmount } = renderAuth();
+    fireEvent.change(screen.getByTestId('auth-email-input'), {
+      target: { value: 'optimistic-a@example.com' },
+    });
+    fireEvent.change(screen.getByTestId('auth-password-input'), {
+      target: { value: 'secret123' },
+    });
+
+    const curlBtnA = screen.getByTestId('auth-primary-surface');
+    const backdropA = screen.getByTestId('auth-magazine-backdrop');
+    const sheetA = screen.getByTestId('auth-magazine-sheet');
+
+    fireEvent.pointerDown(curlBtnA, { pointerId: 1, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtnA, { pointerId: 1, clientX: 145, clientY: 500 });
+    const dragCutX = sheetA.getAttribute('data-cut-x-pct');
+    const dragCutY = sheetA.getAttribute('data-cut-y-pct');
+    const dragProgress = sheetA.getAttribute('data-curl-progress');
+
+    fireEvent.pointerUp(curlBtnA, { pointerId: 1, clientX: 145, clientY: 500 });
+
+    // Immediate optimistic turn on release, follow-through preserves curl geometry, signIn called once, no navigation yet
+    expect(backdropA.getAttribute('data-turning-page')).toBe('true');
+    expect(backdropA.getAttribute('data-curl-phase')).toBe('turning');
+    expect(sheetA.className).toContain('mc-cover-sheet--turning');
+    expect(sheetA.getAttribute('data-curl-progress')).toBe(dragProgress);
+    expect(sheetA.getAttribute('data-cut-x-pct')).toBe(dragCutX);
+    expect(sheetA.getAttribute('data-cut-y-pct')).toBe(dragCutY);
+    expect(authState.signIn).toHaveBeenCalledTimes(1);
+    expect(authState.signIn).toHaveBeenCalledWith('optimistic-a@example.com', 'secret123');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    // Additional clicks or Enter while turning+submitting are rejected
+    fireEvent.click(curlBtnA);
+    fireEvent.submit(screen.getByTestId('auth-credentials-form'));
+    expect(authState.signIn).toHaveBeenCalledTimes(1);
+
+    // Auth resolves first while turn animation is still in flight -> still no navigation until turn finishes
+    const sessionA = makeConfirmedSession();
+    await act(async () => {
+      resolveAuthA({
+        data: { session: sessionA, user: sessionA.user },
+        error: null,
+      });
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(backdropA.getAttribute('data-turning-page')).toBe('true');
+
+    // Turn timer finishes -> navigates once
+    await act(async () => {
+      vi.advanceTimersByTime(PAGE_TURN_DURATION_MS);
+    });
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/charts', { replace: true });
+    unmount();
+
+    // Case B: Turn timer / animationend finishes first while auth is still pending, then auth resolves -> navigate once
+    mockNavigate.mockClear();
+    authState.signIn.mockClear();
+    let resolveAuthB;
+    authState.signIn.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAuthB = resolve;
+        }),
+    );
+
+    renderAuth();
+    fireEvent.change(screen.getByTestId('auth-email-input'), {
+      target: { value: 'optimistic-b@example.com' },
+    });
+    fireEvent.change(screen.getByTestId('auth-password-input'), {
+      target: { value: 'secret456' },
+    });
+
+    const curlBtnB = screen.getByTestId('auth-primary-surface');
+    const backdropB = screen.getByTestId('auth-magazine-backdrop');
+    fireEvent.pointerDown(curlBtnB, { pointerId: 2, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtnB, { pointerId: 2, clientX: 145, clientY: 500 });
+    fireEvent.pointerUp(curlBtnB, { pointerId: 2, clientX: 145, clientY: 500 });
+
+    expect(backdropB.getAttribute('data-turning-page')).toBe('true');
+    expect(authState.signIn).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    // Leaf animationend and PAGE_TURN_DURATION_MS elapse while auth is still pending -> holds on static next page, no navigation yet
+    await act(async () => {
+      fireEvent.animationEnd(screen.getByTestId('auth-cover-leaf'));
+      vi.advanceTimersByTime(PAGE_TURN_DURATION_MS);
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(backdropB.getAttribute('data-turning-page')).toBe('true');
+
+    // Now auth resolves -> navigates immediately once
+    const sessionB = makeConfirmedSession();
+    await act(async () => {
+      resolveAuthB({
+        data: { session: sessionB, user: sessionB.user },
+        error: null,
+      });
+    });
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/charts', { replace: true });
+  });
+
+  it('aborts the optimistic drag turn and springs the leaf back when auth fails, times out, is cancelled, or sign-up requires email verification', async () => {
+    vi.useFakeTimers();
+    let rejectSignIn;
+    let resolveTimedOutSignIn;
+    let resolveVerifySignUp;
+
+    authState.signIn
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectSignIn = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveTimedOutSignIn = resolve;
+          }),
+      )
+      .mockImplementationOnce(() => new Promise(() => {}));
+
+    authState.signUp.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveVerifySignUp = resolve;
+        }),
+    );
+
+    renderAuth();
+    const emailInput = screen.getByTestId('auth-email-input');
+    const passwordInput = screen.getByTestId('auth-password-input');
+    const curlBtn = screen.getByTestId('auth-primary-surface');
+    const backdrop = screen.getByTestId('auth-magazine-backdrop');
+    const sheet = screen.getByTestId('auth-magazine-sheet');
+    const leaf = screen.getByTestId('auth-cover-leaf');
+
+    fireEvent.change(emailInput, { target: { value: 'abort-cases@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'secret123' } });
+
+    // 1) Auth rejects while optimistic turn is in flight -> aborts turn, plays turn-abort springback, shows inline error, no navigation
+    fireEvent.pointerDown(curlBtn, { pointerId: 1, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtn, { pointerId: 1, clientX: 150, clientY: 500 });
+    fireEvent.pointerUp(curlBtn, { pointerId: 1, clientX: 150, clientY: 500 });
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+
+    await act(async () => {
+      rejectSignIn({ code: 'invalid_credentials', message: 'Invalid login credentials' });
+    });
+
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
+    expect(sheet.className).toContain('mc-cover-sheet--turn-abort');
+    expect(leaf.style.getPropertyValue('--mc-leaf-abort-from')).toBeTruthy();
+    expect(screen.getByTestId('auth-error-alert').textContent).toContain('電子郵件或密碼不正確');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+
+    // 2) 12 s timeout while optimistic turn is in flight -> timeout error, abort, late resolve ignored
+    fireEvent.pointerDown(curlBtn, { pointerId: 2, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtn, { pointerId: 2, clientX: 150, clientY: 500 });
+    fireEvent.pointerUp(curlBtn, { pointerId: 2, clientX: 150, clientY: 500 });
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+
+    await act(async () => {
+      vi.advanceTimersByTime(AUTH_PENDING_TIMEOUT_MS);
+    });
+
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(screen.getByTestId('auth-error-alert').textContent).toContain('登入等待逾時');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    const lateSession = makeConfirmedSession();
+    await act(async () => {
+      resolveTimedOutSignIn({
+        data: { session: lateSession, user: lateSession.user },
+        error: null,
+      });
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+
+    // 3) Static auth-pending-cancel-btn outside rotating leaf during optimistic turn -> cancels, aborts turn, shows cancel notice
+    fireEvent.pointerDown(curlBtn, { pointerId: 3, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtn, { pointerId: 3, clientX: 150, clientY: 500 });
+    fireEvent.pointerUp(curlBtn, { pointerId: 3, clientX: 150, clientY: 500 });
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+
+    const cancelBtns = screen.getAllByTestId('auth-pending-cancel-btn');
+    expect(cancelBtns).toHaveLength(1);
+    const staticCancelBtn = cancelBtns[0];
+    expect(leaf.contains(staticCancelBtn)).toBe(false);
+    expect(staticCancelBtn.disabled).toBe(false);
+    expect(staticCancelBtn.inert).toBe(false);
+
+    fireEvent.click(staticCancelBtn);
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('turn-abort');
+    expect(screen.getByTestId('auth-success-banner').textContent).toContain('已取消等待');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    // 4) Sign-up via threshold drag without confirmed session (verify-email path) -> aborts turn and shows verify-email UI
+    fireEvent.click(screen.getByTestId('auth-mode-switch-btn'));
+    fireEvent.pointerDown(curlBtn, { pointerId: 4, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtn, { pointerId: 4, clientX: 150, clientY: 500 });
+    fireEvent.pointerUp(curlBtn, { pointerId: 4, clientX: 150, clientY: 500 });
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(authState.signUp).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveVerifySignUp({
+        data: { user: { id: 'u-verify', email: 'abort-cases@example.com' }, session: null },
+        error: null,
+      });
+    });
+
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(screen.getByTestId('auth-verify-email-panel').textContent).toContain(
+      'abort-cases@example.com',
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('captures the live leaf transform before the turning class is removed when login fails', async () => {
+    vi.useFakeTimers();
+    const liveMatrix =
+      'matrix3d(0.22, 0, -0.976, 0, 0, 1, 0, 0, 0.976, 0, 0.22, 0, 0, 0, 0, 1)';
+    const leafReadsWhileTurning = [];
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      if (el?.getAttribute?.('data-testid') === 'auth-cover-leaf') {
+        const sheet = el.closest('[data-testid="auth-magazine-sheet"]');
+        const turning = Boolean(sheet?.classList.contains('mc-cover-sheet--turning'));
+        leafReadsWhileTurning.push(turning);
+        return { transform: turning ? liveMatrix : 'none' };
+      }
+      return realGetComputedStyle(el);
+    });
+
+    try {
+      let rejectSignIn;
+      authState.signIn.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectSignIn = reject;
+          }),
+      );
+
+      renderAuth();
+      fireEvent.change(screen.getByTestId('auth-email-input'), {
+        target: { value: 'abort-pose@example.com' },
+      });
+      fireEvent.change(screen.getByTestId('auth-password-input'), {
+        target: { value: 'secret123' },
+      });
+
+      const curlBtn = screen.getByTestId('auth-primary-surface');
+      fireEvent.pointerDown(curlBtn, { pointerId: 1, clientX: 360, clientY: 640 });
+      fireEvent.pointerMove(curlBtn, { pointerId: 1, clientX: 150, clientY: 500 });
+      fireEvent.pointerUp(curlBtn, { pointerId: 1, clientX: 150, clientY: 500 });
+      expect(screen.getByTestId('auth-magazine-backdrop').getAttribute('data-turning-page')).toBe(
+        'true',
+      );
+
+      await act(async () => {
+        rejectSignIn({ code: 'invalid_credentials', message: 'Invalid login credentials' });
+      });
+
+      const sheet = screen.getByTestId('auth-magazine-sheet');
+      const leaf = screen.getByTestId('auth-cover-leaf');
+      expect(sheet.className).toContain('mc-cover-sheet--turn-abort');
+      expect(sheet.className).not.toContain('mc-cover-sheet--turning');
+      expect(leafReadsWhileTurning.some(Boolean)).toBe(true);
+      expect(leaf.style.getPropertyValue('--mc-leaf-abort-from')).toBe(liveMatrix);
+    } finally {
+      styleSpy.mockRestore();
+    }
+  });
+
+  it('does not start an optimistic turn on threshold drag when email or password is empty, snapping back and showing errorEmpty', () => {
+    vi.useFakeTimers();
+    renderAuth();
+
+    const curlBtn = screen.getByTestId('auth-primary-surface');
+    const backdrop = screen.getByTestId('auth-magazine-backdrop');
+
+    // 1) Both empty -> threshold drag snaps back without turning or calling signIn
+    fireEvent.pointerDown(curlBtn, { pointerId: 1, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtn, { pointerId: 1, clientX: 145, clientY: 500 });
+    fireEvent.pointerUp(curlBtn, { pointerId: 1, clientX: 145, clientY: 500 });
+
+    expect(authState.signIn).not.toHaveBeenCalled();
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('springback');
+    expect(backdrop.getAttribute('data-curl-progress')).toBe('0');
+    expect(screen.getByTestId('auth-error-alert').textContent).toBe(
+      i18n.t('auth.errorEmpty'),
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+
+    // 2) Email filled, password empty -> still snaps back without turning or calling signIn
+    fireEvent.change(screen.getByTestId('auth-email-input'), {
+      target: { value: 'only-email@example.com' },
+    });
+    fireEvent.pointerDown(curlBtn, { pointerId: 2, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(curlBtn, { pointerId: 2, clientX: 145, clientY: 500 });
+    fireEvent.pointerUp(curlBtn, { pointerId: 2, clientX: 145, clientY: 500 });
+
+    expect(authState.signIn).not.toHaveBeenCalled();
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('springback');
+    expect(screen.getByTestId('auth-error-alert').textContent).toBe(
+      i18n.t('auth.errorEmpty'),
+    );
+  });
+
+  it('keeps button/Enter path as success -> turn -> enter without flashing an optimistic turn while pending or on wrong password', async () => {
+    vi.useFakeTimers();
+    let resolveWrongPass;
+    let resolveSuccess;
+    authState.signIn
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveWrongPass = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSuccess = resolve;
+          }),
+      );
+
+    renderAuth();
+    const emailInput = screen.getByTestId('auth-email-input');
+    const passwordInput = screen.getByTestId('auth-password-input');
+    const primarySurface = screen.getByTestId('auth-primary-surface');
+    const backdrop = screen.getByTestId('auth-magazine-backdrop');
+
+    fireEvent.change(emailInput, { target: { value: 'btn-path@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'wrong-pass' } });
+
+    // 1) Click primary surface (non-drag): stays in pending state (no optimistic turn), then shows error with no turn
+    fireEvent.click(primarySurface);
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(screen.getByTestId('auth-submitting-status')).toBeTruthy();
+
+    await act(async () => {
+      resolveWrongPass({
+        data: { session: null, user: null },
+        error: { code: 'invalid_credentials', message: 'Invalid login credentials' },
+      });
+    });
+
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+    expect(backdrop.getAttribute('data-curl-phase')).toBe('idle');
+    expect(screen.getByTestId('auth-error-alert').textContent).toContain('電子郵件或密碼不正確');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    // 2) Submit via Enter with valid password: no turn while pending, starts turn only after success, then navigates after turn
+    fireEvent.change(passwordInput, { target: { value: 'correct-pass' } });
+    fireEvent.keyDown(passwordInput, { key: 'Enter' });
+    expect(backdrop.getAttribute('data-turning-page')).toBe('false');
+
+    const session = makeConfirmedSession();
+    await act(async () => {
+      resolveSuccess({
+        data: { session, user: session.user },
+        error: null,
+      });
+    });
+
+    expect(backdrop.getAttribute('data-turning-page')).toBe('true');
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(PAGE_TURN_DURATION_MS);
+    });
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows plain opaque paper-back texture on the curled flap (no mirrored UI stickers/frames), clips front overlay along the crease, and tracks pointer vs keyboard focus modality', async () => {
+    vi.useFakeTimers();
+    let resolveSignIn;
+    authState.signIn.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSignIn = resolve;
+        }),
+    );
+
+    renderAuth();
+    const emailInput = screen.getByTestId('auth-email-input');
+    const passwordInput = screen.getByTestId('auth-password-input');
+    const forgotBtn = screen.getByTestId('auth-forgot-password-link');
+    const curlBtn = screen.getByTestId('auth-primary-surface');
+    const loginOverlay = screen.getByTestId('auth-login-overlay');
+    const sheet = screen.getByTestId('auth-magazine-sheet');
+
+    fireEvent.change(emailInput, { target: { value: 'flap-type@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'secret123' } });
+
+    // 1) At idle rest: no flap-type layer, no curl-clipping class, keyboard Tab sets keyboard focus modality
+    expect(sheet.getAttribute('data-curl-phase')).toBe('idle');
+    expect(screen.queryByTestId('auth-flap-type')).toBeNull();
+    expect(loginOverlay.getAttribute('data-curl-clipping')).toBe('false');
+    expect(loginOverlay.className).not.toContain('mc-login-overlay--curl-clipping');
+    expect(forgotBtn.disabled).toBe(false);
+    expect(curlBtn.style.clipPath).toBe('');
+
+    fireEvent.keyDown(curlBtn, { key: 'Tab' });
+    expect(curlBtn.getAttribute('data-focus-modality')).toBe('keyboard');
+
+    // 2) Drag corner open past threshold: pointerDown sets data-focus-modality="pointer",
+    //    flap-type layer mounts as plain paper back (no mirrored button/label/frame copy),
+    //    and clips front overlay rows while keeping curlBtn unclipped
+    fireEvent.pointerDown(curlBtn, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: 360,
+      clientY: 640,
+    });
+    expect(curlBtn.getAttribute('data-focus-modality')).toBe('pointer');
+
+    fireEvent.pointerMove(curlBtn, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 150,
+      clientY: 500,
+    });
+
+    expect(sheet.getAttribute('data-curl-phase')).toBe('dragging');
+    const flapType = screen.getByTestId('auth-flap-type');
+    expect(flapType.getAttribute('aria-hidden')).toBe('true');
+    expect(flapType.className).toContain('pointer-events-none');
+    expect(flapType.style.clipPath).toContain('polygon(');
+    expect(flapType.children).toHaveLength(0);
+    expect(flapType.textContent).toBe('');
+    expect(screen.queryByTestId('auth-flap-type-reflect')).toBeNull();
+    expect(screen.queryByTestId('auth-flap-forgot-password')).toBeNull();
+    expect(screen.queryByTestId('auth-flap-corner-cue')).toBeNull();
+    expect(loginOverlay.getAttribute('data-curl-clipping')).toBe('true');
+    expect(loginOverlay.className).toContain('mc-login-overlay--curl-clipping');
+    expect(curlBtn.style.clipPath).toBe('');
+
+    // 3) Release past threshold -> follow-through leaf turn keeps flap-type layer mounted
+    fireEvent.pointerUp(curlBtn, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 150,
+      clientY: 500,
+    });
+    expect(sheet.getAttribute('data-curl-phase')).toBe('turning');
+    expect(screen.getByTestId('auth-flap-type')).toBeTruthy();
+
+    // Cancel pending turn -> returns to idle after abort -> flap-type unmounts cleanly
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(sheet.getAttribute('data-curl-phase')).toBe('turn-abort');
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(sheet.getAttribute('data-curl-phase')).toBe('idle');
+    expect(screen.queryByTestId('auth-flap-type')).toBeNull();
+    expect(loginOverlay.getAttribute('data-curl-clipping')).toBe('false');
+
+    // Blur clears focus modality attribute
+    fireEvent.blur(curlBtn);
+    expect(curlBtn.getAttribute('data-focus-modality')).toBeNull();
+
+    // Clean up pending mock promise
+    await act(async () => {
+      resolveSignIn({ data: { session: null, user: null }, error: null });
+    });
+
+    // 4) Under prefers-reduced-motion: visual curl stays at rest -> no flap-type motion during drag
+    cleanup();
+    setReducedMotion(true);
+    renderAuth();
+    const rmCurlBtn = screen.getByTestId('auth-primary-surface');
+    fireEvent.pointerDown(rmCurlBtn, { pointerId: 2, clientX: 360, clientY: 640 });
+    fireEvent.pointerMove(rmCurlBtn, { pointerId: 2, clientX: 150, clientY: 500 });
+    expect(screen.queryByTestId('auth-flap-type')).toBeNull();
+    expect(screen.getByTestId('auth-login-overlay').getAttribute('data-curl-clipping')).toBe(
+      'false',
+    );
+    fireEvent.pointerCancel(rmCurlBtn, { pointerId: 2 });
+
+    // 5) CSS contract: leaf/front/back stay opaque (no mc-leaf-back-turn opacity keyframes),
+    //    turn keyframes rotateY(0deg->-180deg) on cubic-bezier(0.37, 0.08, 0.32, 0.96), no translateX slide,
+    //    and pointer focus modality suppresses focus-visible outline while keyboard focus retains it
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const css = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/theme/journal.css'),
+      'utf8',
+    );
+    expect(css).not.toContain('mc-leaf-back-turn');
+    expect(css).not.toContain('mc-leaf-back-turn-abort');
+    expect(css).toContain('rotateY(0deg)');
+    expect(css).toContain('rotateY(-180deg)');
+    expect(css).not.toContain('translateX(100%) rotateY(-180deg)');
+    expect(css).toContain('cubic-bezier(0.37, 0.08, 0.32, 0.96)');
+    expect(css).toContain('.mc-primary-corner-surface[data-focus-modality="pointer"]:focus-visible');
   });
 });
 
