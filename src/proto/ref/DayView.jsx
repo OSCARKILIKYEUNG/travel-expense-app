@@ -28,7 +28,7 @@ import {
   matchesPerson,
   personCounts,
 } from './refLogic';
-import { dayNav, isTimeEntryInvalid, parseHHMM, sortStops } from './refRules';
+import { dayNav, isTimeEntryInvalid, itineraryForDisplay, parseHHMM, sortStops } from './refRules';
 
 const PANES = ['itinerary', 'expenses'];
 const hasSticker = (id) => Boolean(id && (STICKERS.some((s) => s.id === id) || STICKER_DOODLE_MAP[id]));
@@ -455,7 +455,10 @@ function ItineraryRead({
     t,
   });
   const hasEmoji = day.sticker && hasSticker(day.sticker);
-  const orderedStops = useMemo(() => sortStops(day.itinerary), [day.itinerary]);
+  const orderedStops = useMemo(
+    () => itineraryForDisplay(day),
+    [day.itinerary, day.itineraryManualOrder],
+  );
 
   return (
     <div className="jr-taped-card jr-grid relative space-y-3 overflow-hidden p-3">
@@ -503,9 +506,9 @@ function ItineraryRead({
             <StickerGraphic id={day.sticker} className="shrink-0 text-sm leading-none" />
           )}
         </div>
-        <ul className="m-0 list-none space-y-1 p-0">
+        <ul className="m-0 list-none space-y-1 p-0" data-testid="itinerary-read-list">
           {orderedStops.map((s, idx) => (
-            <li key={s.id} className="min-w-0">
+            <li key={s.id} data-stop-row={s.id} className="min-w-0">
               {idx > 0 && (
                 <div
                   aria-hidden="true"
@@ -635,6 +638,229 @@ function resolveCompositionValue(live, data, anchor, lastPreedit) {
   return null;
 }
 
+const STOP_HOLD_MS = 450;
+const STOP_HOLD_CANCEL_PX = 8;
+const STOP_ROW_STRIDE_PX = 52;
+
+function clampIndex(index, count) {
+  if (count <= 0) return 0;
+  return Math.max(0, Math.min(count - 1, index));
+}
+
+function moveStop(list, from, to) {
+  if (!Array.isArray(list) || from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {
+    return null;
+  }
+  const next = list.slice();
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
+function rowRects(root) {
+  if (!root) return [];
+  return [...root.querySelectorAll('[data-stop-row]')].map((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      id: el.getAttribute('data-stop-row'),
+      top: rect.top,
+      height: rect.height,
+      mid: rect.top + rect.height / 2,
+    };
+  });
+}
+
+function targetIndexFromDrag(drag, clientY) {
+  const count = drag.count;
+  if (count <= 1) return drag.fromIndex;
+  const rects = drag.rects;
+  const measured = Array.isArray(rects) && rects.length === count && rects.every((rect) => rect.height >= 1);
+  if (measured) {
+    let over = count - 1;
+    for (let i = 0; i < rects.length; i += 1) {
+      if (clientY < rects[i].mid) {
+        over = i;
+        break;
+      }
+    }
+    return over;
+  }
+  const slots = Math.round((clientY - drag.originY) / STOP_ROW_STRIDE_PX);
+  return clampIndex(drag.fromIndex + slots, count);
+}
+
+function StopTimeButton({ stop, lifted, ariaLabel, timeLabel, onTap, onHoldStart, onDragMove, onHoldFinish, onNudge }) {
+  const ref = useRef(null);
+  const gestureRef = useRef(null);
+  const swallowClickRef = useRef(null);
+  const propsRef = useRef({});
+  propsRef.current = { stop, onTap, onHoldStart, onDragMove, onHoldFinish, onNudge };
+
+  useEffect(() => () => {
+    const g = gestureRef.current;
+    if (g?.timer) clearTimeout(g.timer);
+    g?.removeTouch?.();
+    g?.removePointer?.();
+    gestureRef.current = null;
+    swallowClickRef.current?.();
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // jsdom drops the React Webkit* keys; set the live properties iOS reads.
+    el.style.webkitTouchCallout = 'none';
+    el.style.webkitUserSelect = 'none';
+  }, [lifted]);
+
+  const onPointerDown = (event) => {
+    if (typeof event.button === 'number' && event.button !== 0) return;
+    const prev = gestureRef.current;
+    if (prev) {
+      if (prev.timer) clearTimeout(prev.timer);
+      prev.removeTouch?.();
+      prev.removePointer?.();
+    }
+    const pointerId = event.pointerId ?? 0;
+    const g = {
+      pointerId,
+      x: event.clientX ?? 0,
+      y: event.clientY ?? 0,
+      hold: false,
+      cancelled: false,
+      dragMoved: false,
+      timer: null,
+      removeTouch: null,
+      removePointer: null,
+    };
+
+    const onPointerMove = (ev) => {
+      if ((ev.pointerId ?? 0) !== g.pointerId) return;
+      const dist = Math.hypot((ev.clientX ?? 0) - g.x, (ev.clientY ?? 0) - g.y);
+      if (!g.hold) {
+        if (dist > STOP_HOLD_CANCEL_PX) {
+          g.cancelled = true;
+          if (g.timer) clearTimeout(g.timer);
+          g.timer = null;
+        }
+        return;
+      }
+      if (ev.cancelable) ev.preventDefault();
+      if (dist > STOP_HOLD_CANCEL_PX) g.dragMoved = true;
+      propsRef.current.onDragMove?.(propsRef.current.stop, {
+        x: ev.clientX ?? 0,
+        y: ev.clientY ?? 0,
+      });
+    };
+
+    const finish = (ev) => {
+      if (ev && (ev.pointerId ?? 0) !== g.pointerId) return;
+      const held = g.hold;
+      const moved = g.dragMoved;
+      const cancelled = g.cancelled || ev?.type === 'pointercancel';
+      if (g.timer) clearTimeout(g.timer);
+      g.timer = null;
+      g.removeTouch?.();
+      g.removePointer?.();
+      if (gestureRef.current === g) gestureRef.current = null;
+      try {
+        ref.current?.releasePointerCapture?.(pointerId);
+      } catch {
+        /* Pointer capture is absent in jsdom. */
+      }
+      if (!held || cancelled) {
+        if (held) propsRef.current.onHoldFinish?.(propsRef.current.stop, { moved: false, cancelled: true });
+        return;
+      }
+      if (moved) {
+        const swallow = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          done();
+        };
+        const done = () => {
+          document.removeEventListener('click', swallow, true);
+          if (swallowClickRef.current === done) swallowClickRef.current = null;
+        };
+        swallowClickRef.current = done;
+        document.addEventListener('click', swallow, true);
+        setTimeout(done, 0);
+      }
+      propsRef.current.onHoldFinish?.(propsRef.current.stop, {
+        moved,
+        cancelled: false,
+        x: ev?.clientX ?? g.x,
+        y: ev?.clientY ?? g.y,
+      });
+    };
+
+    const activate = () => {
+      if (gestureRef.current !== g || g.cancelled || g.hold) return;
+      g.hold = true;
+      g.timer = null;
+      try {
+        ref.current?.setPointerCapture?.(pointerId);
+      } catch {
+        /* Pointer capture is absent in jsdom. */
+      }
+      const blockScroll = (ev) => {
+        if (ev.cancelable) ev.preventDefault();
+      };
+      document.addEventListener('touchmove', blockScroll, { passive: false });
+      g.removeTouch = () => {
+        document.removeEventListener('touchmove', blockScroll);
+        g.removeTouch = null;
+      };
+      propsRef.current.onHoldStart?.(propsRef.current.stop, { x: g.x, y: g.y });
+    };
+
+    g.timer = setTimeout(activate, STOP_HOLD_MS);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    g.removePointer = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      g.removePointer = null;
+    };
+    gestureRef.current = g;
+  };
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-testid={`stop-time-${stop.id}`}
+      data-noswipe=""
+      aria-label={ariaLabel}
+      onPointerDown={onPointerDown}
+      onClick={() => {
+        propsRef.current.onTap?.(propsRef.current.stop);
+      }}
+      onKeyDown={(event) => {
+        if (!event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return;
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        propsRef.current.onNudge?.(propsRef.current.stop, event.key === 'ArrowUp' ? -1 : 1);
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+      onDragStart={(event) => event.preventDefault()}
+      style={{
+        touchAction: lifted ? 'none' : 'pan-y',
+        WebkitTouchCallout: 'none',
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+      }}
+      className={`inline-flex h-11 min-h-11 min-w-12 shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm border border-kraft-ink/25 bg-kraft px-2.5 font-display text-meta font-bold tabular-nums text-kraft-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+        lifted ? 'relative z-20 shadow-md ring-2 ring-route' : ''
+      }`}
+    >
+      {timeLabel}
+    </button>
+  );
+}
+
 function ItineraryEditor({ day, onChange, onDone }) {
   const { t } = useTranslation();
   const [time, setTime] = useState('');
@@ -645,6 +871,13 @@ function ItineraryEditor({ day, onChange, onDone }) {
   const [editingStopTime, setEditingStopTime] = useState('');
   const timeInputRef = useRef(null);
   const editStopInputRef = useRef(null);
+  const listRef = useRef(null);
+  const dragRef = useRef(null);
+  const titleInputRef = useRef(null);
+  const titleComposingRef = useRef(false);
+  const titleCloseRef = useRef(false);
+  const [lift, setLift] = useState(null);
+  const [titleEdit, setTitleEdit] = useState(null);
   const [noteDraft, setNoteDraft] = useState(day.note || '');
   const noteComposingRef = useRef(false);
   const noteEmittedRef = useRef(day.note || '');
@@ -657,6 +890,16 @@ function ItineraryEditor({ day, onChange, onDone }) {
     noteEmittedRef.current = next;
     setNoteDraft(next);
   }, [day.note]);
+
+  const titleEditId = titleEdit?.id ?? null;
+  useEffect(() => {
+    if (!titleEditId) return undefined;
+    const el = titleInputRef.current;
+    if (!el) return undefined;
+    el.focus();
+    if (typeof el.select === 'function') el.select();
+    return undefined;
+  }, [titleEditId]);
 
   // Stroke preedit is a run of wide marks. Capping each change cuts the fifth
   // mark and stores the fragment. Cap only a committed value. An imported note
@@ -747,6 +990,18 @@ function ItineraryEditor({ day, onChange, onDone }) {
     return invalid;
   };
 
+  const stopsNow = () => (Array.isArray(day.itinerary) ? day.itinerary : []);
+
+  // Sticky manual order: once set, time edits and new stops keep array order.
+  // A day without the flag still stores sortStops, same as before.
+  const writeStops = (nextList, { manual = false } = {}) => {
+    if (day.itineraryManualOrder === true || manual) {
+      onChange({ itinerary: nextList, itineraryManualOrder: true });
+      return;
+    }
+    onChange({ itinerary: sortStops(nextList) });
+  };
+
   const add = (e) => {
     if (e) e.preventDefault();
     const el = timeInputRef.current;
@@ -765,11 +1020,11 @@ function ItineraryEditor({ day, onChange, onDone }) {
       setTimeError(true);
       return;
     }
-    const next = sortStops([
-      ...day.itinerary,
+    const next = [
+      ...stopsNow(),
       { id: `s${Date.now()}`, time: cleanTime, title: what.trim(), done: false },
-    ]);
-    onChange({ itinerary: next });
+    ];
+    writeStops(next);
     if (el) el.value = '';
     setTime('');
     setBadTimeInput(false);
@@ -785,8 +1040,8 @@ function ItineraryEditor({ day, onChange, onDone }) {
     }
     const trimmed = String(rawVal ?? '').trim();
     if (!trimmed) {
-      const next = sortStops(day.itinerary.map((s) => (s.id === stopId ? { ...s, time: '' } : s)));
-      onChange({ itinerary: next });
+      const next = stopsNow().map((s) => (s.id === stopId ? { ...s, time: '' } : s));
+      writeStops(next);
       setEditingStopId(null);
       setTimeError(false);
       return;
@@ -796,8 +1051,8 @@ function ItineraryEditor({ day, onChange, onDone }) {
       setTimeError(true);
       return;
     }
-    const next = sortStops(day.itinerary.map((s) => (s.id === stopId ? { ...s, time: valid } : s)));
-    onChange({ itinerary: next });
+    const next = stopsNow().map((s) => (s.id === stopId ? { ...s, time: valid } : s));
+    writeStops(next);
     setEditingStopId(null);
     setTimeError(false);
   };
@@ -805,7 +1060,77 @@ function ItineraryEditor({ day, onChange, onDone }) {
   const field =
     'h-11 min-h-11 w-full rounded-sm border border-ink-soft bg-paper px-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-route';
 
-  const orderedStops = useMemo(() => sortStops(day.itinerary), [day.itinerary]);
+  const orderedStops = useMemo(
+    () => itineraryForDisplay(day),
+    [day.itinerary, day.itineraryManualOrder],
+  );
+
+  const openTitleEdit = (stop) => {
+    titleComposingRef.current = false;
+    titleCloseRef.current = false;
+    setTitleEdit({ id: stop.id, draft: stop.title || '' });
+  };
+
+  const cancelTitleEdit = () => {
+    titleComposingRef.current = false;
+    titleCloseRef.current = true;
+    setTitleEdit(null);
+  };
+
+  const commitTitleEdit = (stopId, raw) => {
+    if (titleComposingRef.current || titleCloseRef.current) return;
+    titleCloseRef.current = true;
+    const trimmed = String(raw ?? '').trim();
+    const current = stopsNow().find((s) => s.id === stopId);
+    const previous = current?.title ?? '';
+    if (!trimmed || trimmed === previous) {
+      setTitleEdit(null);
+      return;
+    }
+    onChange({
+      itinerary: stopsNow().map((s) => (s.id === stopId ? { ...s, title: trimmed } : s)),
+    });
+    setTitleEdit(null);
+  };
+
+  const onHoldStart = (stop, point) => {
+    const list = orderedStops;
+    const fromIndex = list.findIndex((s) => s.id === stop.id);
+    dragRef.current = {
+      id: stop.id,
+      fromIndex,
+      overIndex: fromIndex < 0 ? 0 : fromIndex,
+      originY: point.y,
+      count: list.length,
+      rects: rowRects(listRef.current),
+      list,
+    };
+    setLift({ id: stop.id, dy: 0 });
+  };
+
+  const onDragMove = (stop, point) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== stop.id) return;
+    drag.overIndex = targetIndexFromDrag(drag, point.y);
+    setLift({ id: stop.id, dy: point.y - drag.originY });
+  };
+
+  const onHoldFinish = (stop, info) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setLift(null);
+    if (!drag || drag.id !== stop.id || info?.cancelled || !info?.moved) return;
+    const next = moveStop(drag.list, drag.fromIndex, drag.overIndex);
+    if (!next) return;
+    writeStops(next, { manual: true });
+  };
+
+  const onNudge = (stop, delta) => {
+    const from = orderedStops.findIndex((s) => s.id === stop.id);
+    const next = moveStop(orderedStops, from, from + delta);
+    if (!next) return;
+    writeStops(next, { manual: true });
+  };
 
   return (
     <div
@@ -890,59 +1215,133 @@ function ItineraryEditor({ day, onChange, onDone }) {
         />
       </div>
 
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {orderedStops.map((s) => (
-          <li key={s.id} className="flex min-w-0 items-center gap-2">
-            {editingStopId === s.id ? (
-              <input
-                ref={editStopInputRef}
-                type="time"
-                aria-label={t('notebook.day.stopTimeAria', { title: s.title })}
-                value={editingStopTime}
-                onChange={(e) => {
-                  const nextVal = e.target.value;
-                  setEditingStopTime(nextVal);
-                  if (!isTimeEntryInvalid({ value: nextVal, badInput: Boolean(e.target.validity?.badInput) })) {
+      <ul
+        ref={listRef}
+        data-testid="itinerary-stop-list"
+        className="m-0 flex list-none flex-col gap-1.5 p-0"
+      >
+        {orderedStops.map((s) => {
+          const lifted = lift?.id === s.id;
+          const editingTitle = titleEdit?.id === s.id;
+          return (
+            <li
+              key={s.id}
+              data-stop-row={s.id}
+              data-lifted={lifted ? 'true' : undefined}
+              data-noswipe={lifted ? '' : undefined}
+              className={`flex min-w-0 items-center gap-2 ${
+                lifted ? 'relative z-20 scale-[1.02] rounded-sm bg-paper px-1 shadow-lg ring-2 ring-route' : ''
+              }`}
+              style={lifted ? { transform: `translateY(${lift.dy}px)`, touchAction: 'none' } : undefined}
+            >
+              {editingStopId === s.id ? (
+                <input
+                  ref={editStopInputRef}
+                  type="time"
+                  aria-label={t('notebook.day.stopTimeAria', { title: s.title })}
+                  value={editingStopTime}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setEditingStopTime(nextVal);
+                    if (!isTimeEntryInvalid({ value: nextVal, badInput: Boolean(e.target.validity?.badInput) })) {
+                      setTimeError(false);
+                    }
+                  }}
+                  onBlur={(e) => commitStopTime(s.id, editingStopTime, e.target)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitStopTime(s.id, editingStopTime, e.target);
+                    } else if (e.key === 'Escape') {
+                      setEditingStopId(null);
+                      setTimeError(false);
+                    }
+                  }}
+                  className="h-11 min-h-11 w-36 shrink-0 rounded-sm border border-route bg-paper px-2 font-display text-meta tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-route"
+                />
+              ) : (
+                <StopTimeButton
+                  stop={s}
+                  lifted={lifted}
+                  ariaLabel={t('notebook.day.editStopTimeAria', { title: s.title })}
+                  timeLabel={parseHHMM(s.time) || '—'}
+                  onTap={() => {
+                    setEditingStopId(s.id);
+                    setEditingStopTime(parseHHMM(s.time) || '');
                     setTimeError(false);
-                  }
-                }}
-                onBlur={(e) => commitStopTime(s.id, editingStopTime, e.target)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commitStopTime(s.id, editingStopTime, e.target);
-                  } else if (e.key === 'Escape') {
-                    setEditingStopId(null);
-                    setTimeError(false);
-                  }
-                }}
-                className="h-11 min-h-11 w-36 shrink-0 rounded-sm border border-route bg-paper px-2 font-display text-meta tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-route"
-              />
-            ) : (
+                  }}
+                  onHoldStart={onHoldStart}
+                  onDragMove={onDragMove}
+                  onHoldFinish={onHoldFinish}
+                  onNudge={onNudge}
+                />
+              )}
+              {editingTitle ? (
+                <input
+                  ref={titleInputRef}
+                  data-testid={`stop-title-input-${s.id}`}
+                  aria-label={t('notebook.day.stopTitleAria', { title: s.title })}
+                  value={titleEdit.draft}
+                  onCompositionStart={() => {
+                    titleComposingRef.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    titleComposingRef.current = false;
+                  }}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setTitleEdit((curr) => (curr && curr.id === s.id ? { id: s.id, draft: value } : curr));
+                  }}
+                  onBlur={(e) => {
+                    if (titleComposingRef.current) {
+                      titleComposingRef.current = false;
+                      cancelTitleEdit();
+                      return;
+                    }
+                    commitTitleEdit(s.id, e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    const composing =
+                      titleComposingRef.current ||
+                      e.isComposing ||
+                      e.nativeEvent?.isComposing ||
+                      e.keyCode === 229 ||
+                      e.which === 229;
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      cancelTitleEdit();
+                      return;
+                    }
+                    if (composing) return;
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitTitleEdit(s.id, e.currentTarget.value);
+                    }
+                  }}
+                  className="h-11 min-h-11 min-w-0 flex-1 rounded-sm border border-route bg-paper px-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-route"
+                />
+              ) : (
+                <button
+                  type="button"
+                  data-testid={`stop-title-${s.id}`}
+                  aria-label={t('notebook.day.editStopTitleAria', { title: s.title })}
+                  onClick={() => openTitleEdit(s)}
+                  className="min-h-11 min-w-0 flex-1 truncate whitespace-nowrap rounded-sm px-1 text-left text-sm text-ink hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                >
+                  {s.title}
+                </button>
+              )}
               <button
                 type="button"
-                aria-label={t('notebook.day.editStopTimeAria', { title: s.title })}
-                onClick={() => {
-                  setEditingStopId(s.id);
-                  setEditingStopTime(parseHHMM(s.time) || '');
-                  setTimeError(false);
-                }}
-                className="inline-flex h-11 min-h-11 min-w-12 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-kraft-ink/25 bg-kraft px-2.5 font-display text-meta font-bold tabular-nums text-kraft-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                aria-label={t('notebook.day.deleteStopAria', { title: s.title })}
+                onClick={() => onChange({ itinerary: stopsNow().filter((x) => x.id !== s.id) })}
+                className="inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm border border-stamp/45 bg-paper text-sm font-bold text-stamp transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stamp"
               >
-                {parseHHMM(s.time) || '—'}
+                ✕
               </button>
-            )}
-            <span className="min-w-0 flex-1 truncate whitespace-nowrap text-sm text-ink">{s.title}</span>
-            <button
-              type="button"
-              aria-label={t('notebook.day.deleteStopAria', { title: s.title })}
-              onClick={() => onChange({ itinerary: day.itinerary.filter((x) => x.id !== s.id) })}
-              className="inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm border border-stamp/45 bg-paper text-sm font-bold text-stamp transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stamp"
-            >
-              ✕
-            </button>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       <form onSubmit={add} className="space-y-1.5" noValidate>

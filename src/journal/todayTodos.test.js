@@ -99,6 +99,33 @@ describe('todayTodos — deriveTodayTodos', () => {
     expect('spentHkd' in todos[0]).toBe(false);
   });
 
+  it('keeps stored order when the day is manually ordered, including after a later time change', () => {
+    const trip = {
+      startDate: '2026-10-18',
+      endDate: '2026-10-27',
+      days: {
+        '2026-10-22': {
+          title: '大阪',
+          itineraryManualOrder: true,
+          itinerary: [
+            { id: 'late', time: '18:00', title: '道頓堀' },
+            { id: 'early', time: '09:00', title: '心齋橋' },
+          ],
+        },
+      },
+      expenses: [],
+    };
+
+    expect(deriveTodayTodos(trip, '2026-10-22').map((item) => item.id)).toEqual(['late', 'early']);
+
+    trip.days['2026-10-22'].itinerary = trip.days['2026-10-22'].itinerary.map((stop) =>
+      stop.id === 'late' ? { ...stop, time: '08:00' } : stop,
+    );
+
+    expect(deriveTodayTodos(trip, '2026-10-22').map((item) => item.id)).toEqual(['late', 'early']);
+    expect(deriveTodayTodos(trip, '2026-10-22')[0].time).toBe('08:00');
+  });
+
   it('returns empty array for empty itinerary, missing day, or today outside trip range', () => {
     const trip = {
       startDate: '2026-10-18',
@@ -248,6 +275,32 @@ describe('todayTodos — nextDaysPreview', () => {
 
     expect(nextDaysPreview(fixtureTrip, '2026-10-22', 0)).toEqual([]);
     expect(nextDaysPreview(null, '2026-10-22', 3)).toEqual([]);
+  });
+
+  it('previews a manually ordered day in stored order', () => {
+    const trip = {
+      startDate: '2026-10-18',
+      endDate: '2026-10-27',
+      days: {
+        '2026-10-23': {
+          title: '大阪',
+          itineraryManualOrder: true,
+          itinerary: [
+            { id: 'late', time: '18:00', title: '道頓堀' },
+            { id: 'early', time: '09:00', title: '心齋橋' },
+          ],
+        },
+      },
+    };
+
+    expect(nextDaysPreview(trip, '2026-10-22', 1)).toEqual([
+      {
+        iso: '2026-10-23',
+        weekdayIndex: 5,
+        title: '大阪',
+        stops: ['道頓堀', '心齋橋'],
+      },
+    ]);
   });
 });
 

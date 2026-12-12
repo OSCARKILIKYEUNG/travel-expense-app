@@ -936,6 +936,8 @@
       "calendarNotePlaceholder": "富士",
       "stopTimeAria": "{{title}} 時間",
       "editStopTimeAria": "修改時間 {{title}}",
+      "editStopTitleAria": "修改站名 {{title}}",
+      "stopTitleAria": "站名 {{title}}",
       "deleteStopAria": "刪除 {{title}}",
       "timeAria": "時間",
       "placeOrActivityAria": "地點或活動",

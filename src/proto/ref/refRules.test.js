@@ -15,6 +15,7 @@ import {
   exportBackupJSON,
   exportTripJSON,
   isTimeEntryInvalid,
+  itineraryForDisplay,
   makeUndo,
   parseHHMM,
   parseRate,
@@ -70,6 +71,23 @@ describe('P0-1: parseHHMM, stopMinutes, sortStops', () => {
     const sorted = sortStops(stops);
     expect(sorted.map((s) => s.id)).toEqual(['t1', 't2', 'u1', 'u2']);
     expect(stops.map((s) => s.id)).toEqual(['u1', 't2', 'u2', 't1']); // does not mutate input
+  });
+
+  it('keeps a manually ordered day in stored order and still time-sorts days without the flag', () => {
+    const stops = [
+      { id: 'late', time: '18:00', title: '晚' },
+      { id: 'early', time: '09:00', title: '早' },
+    ];
+    expect(itineraryForDisplay({ itinerary: stops }).map((s) => s.id)).toEqual(['early', 'late']);
+    expect(itineraryForDisplay({ itinerary: stops, itineraryManualOrder: true }).map((s) => s.id)).toEqual([
+      'late',
+      'early',
+    ]);
+    expect(itineraryForDisplay({ itinerary: stops, itineraryManualOrder: false }).map((s) => s.id)).toEqual([
+      'early',
+      'late',
+    ]);
+    expect(stops.map((s) => s.id)).toEqual(['late', 'early']);
   });
 
   it('validates time entry with isTimeEntryInvalid (empty+badInput vs untimed vs strict HH:MM)', () => {
