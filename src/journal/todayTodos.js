@@ -50,7 +50,7 @@ function stopMatchesExpense(stopTitle, expense) {
   return false;
 }
 
-function normalizeItineraryStops(itinerary, dayIso = 'day') {
+function normalizeItineraryStops(itinerary, dayIso = 'day', manualOrder = false) {
   if (!Array.isArray(itinerary) || itinerary.length === 0) return [];
 
   const indexed = [];
@@ -88,16 +88,20 @@ function normalizeItineraryStops(itinerary, dayIso = 'day') {
     });
   });
 
-  indexed.sort((a, b) => {
-    if (a.minutes !== b.minutes) return a.minutes - b.minutes;
-    return a.index - b.index;
-  });
+  if (!manualOrder) {
+    indexed.sort((a, b) => {
+      if (a.minutes !== b.minutes) return a.minutes - b.minutes;
+      return a.index - b.index;
+    });
+  }
 
   return indexed;
 }
 
 /**
- * Derives today's checklist items from `trip.days[todayIso].itinerary`, sorted stably by time.
+ * Derives today's checklist items from `trip.days[todayIso].itinerary`.
+ * When `itineraryManualOrder` is true, keep the stored array order.
+ * Otherwise sort stably by time.
  * Returns `[]` if `todayIso` is outside the trip or the day has no valid itinerary stops.
  *
  * @param {Record<string, any> | null | undefined} trip
@@ -110,7 +114,8 @@ export function deriveTodayTodos(trip, todayIso) {
   const day = days ? days[todayIso] : null;
   if (!day || typeof day !== 'object' || !Array.isArray(day.itinerary)) return [];
 
-  const sortedStops = normalizeItineraryStops(day.itinerary, todayIso);
+  const manualOrder = day.itineraryManualOrder === true;
+  const sortedStops = normalizeItineraryStops(day.itinerary, todayIso, manualOrder);
   if (sortedStops.length === 0) return [];
 
   const dayExpenses = Array.isArray(trip.expenses)
@@ -176,7 +181,8 @@ export function nextDaysPreview(trip, todayIso, n = 3) {
 
     const title = typeof day.title === 'string' ? day.title.trim() : '';
     const note = typeof day.note === 'string' ? day.note.trim() : '';
-    const sortedStops = normalizeItineraryStops(day.itinerary, iso);
+    const manualOrder = day.itineraryManualOrder === true;
+    const sortedStops = normalizeItineraryStops(day.itinerary, iso, manualOrder);
 
     const stopLabels = [];
     for (const s of sortedStops) {

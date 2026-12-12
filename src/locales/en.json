@@ -936,6 +936,8 @@
       "calendarNotePlaceholder": "Fuji",
       "stopTimeAria": "Time for {{title}}",
       "editStopTimeAria": "Edit time for {{title}}",
+      "editStopTitleAria": "Edit stop name {{title}}",
+      "stopTitleAria": "Stop name {{title}}",
       "deleteStopAria": "Delete {{title}}",
       "timeAria": "Time",
       "placeOrActivityAria": "Place or activity",

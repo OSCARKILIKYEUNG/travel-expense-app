@@ -185,6 +185,18 @@ export function sortStops(stops) {
 }
 
 /**
+ * Visible stop order for a day.
+ * `itineraryManualOrder: true` keeps the stored array (sticky: later time edits,
+ * additions, and deletions must not time-sort that day). Otherwise `sortStops`.
+ * This never rewrites stop times.
+ */
+export function itineraryForDisplay(day) {
+  const list = Array.isArray(day?.itinerary) ? day.itinerary : [];
+  if (day?.itineraryManualOrder === true) return list.slice();
+  return sortStops(list);
+}
+
+/**
  * P1-1: Resolve 'today' from URL search query (?today=YYYY-MM-DD when valid ISO),
  * falling back to device-local YYYY-MM-DD from `now`.
  */

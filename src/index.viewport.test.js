@@ -365,7 +365,12 @@ describe('mobile viewport lock', () => {
     expect(indexSource).toMatch(/touch-action:\s*manipulation/);
     expect(indexSource).not.toMatch(/touch-action:\s*none/);
     expect(dayViewSource).toContain('overflow-x-auto');
-    expect(dayViewSource).not.toMatch(/onTouch|touchstart|touchmove/);
+    expect(dayViewSource).not.toMatch(/onTouch|touchstart/);
+    // Stop reorder locks scroll only after the hold arms, then removes that listener.
+    const dragTouch = dayViewSource.match(/touchmove/g) || [];
+    expect(dragTouch).toEqual(['touchmove', 'touchmove']);
+    expect(dayViewSource).toContain("addEventListener('touchmove', blockScroll, { passive: false })");
+    expect(dayViewSource).toContain("removeEventListener('touchmove', blockScroll)");
   });
 
   it.each(PHONE_WIDTHS)('at %ipx editable text is 16px and the page clips sideways only', (width) => {
