@@ -165,55 +165,35 @@ export function HomeCostCard({
   const panelId = 'home-cost-detail-panel';
 
   return (
-    <section className="jr-taped-card tc-card relative min-w-0 bg-paper-shade/90 px-3 py-1.5">
+    <section className="jr-taped-card tc-card relative min-w-0 bg-paper-shade/90 px-3.5 pb-1 pt-2.5">
       <NavyTape
         tilt={2}
         className="absolute -top-2.5 right-3 z-10 h-3 w-14"
       />
 
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <WashiLabel tilt={-2} className="mr-0.5 self-center">{t('notebook.home.expenseLabel')}</WashiLabel>
-          <h2
-            data-testid="trip-total"
-            className="tc-hero-total font-money story-critical whitespace-nowrap font-display text-[28px] font-bold leading-none tracking-tight tabular-nums text-ink lg:text-hero-sm"
-          >
-            {fmtHKD(resolvedTotal)}
-          </h2>
-          <p className="meta-quiet whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted">
-            {t('notebook.home.recordsCount', { count: resolvedCount })}
-          </p>
-        </div>
+      <div className="tc-top-row mb-1.5 pr-16">
+        <WashiLabel tilt={-2}>{t('notebook.home.expenseLabel')}</WashiLabel>
+      </div>
 
-        {showDetail && (
-          <button
-            type="button"
-            data-testid="home-cost-detail-toggle"
-            aria-expanded={isOpen}
-            aria-controls={panelId}
-            onClick={() => setLocalOpen((prev) => !prev)}
-            className="tc-detail-btn inline-flex min-h-11 min-h-[44px] min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 font-display text-xs font-bold tabular-nums text-route transition-colors hover:bg-paper/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-          >
-            <span>{t('notebook.home.costDetail')}</span>
-            <span
-              aria-hidden="true"
-              className={`inline-block text-xs leading-none transition-transform ${
-                isOpen ? 'rotate-180' : ''
-              }`}
-            >
-              ▾
-            </span>
-          </button>
-        )}
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <h2
+          data-testid="trip-total"
+          className="tc-hero-total font-money story-critical whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink lg:text-hero-sm"
+        >
+          {fmtHKD(resolvedTotal)}
+        </h2>
+        <p className="meta-quiet whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted">
+          {t('notebook.home.recordsCount', { count: resolvedCount })}
+        </p>
       </div>
 
       {budgetState && (
-        <div data-testid="home-budget-pill" className="tc-bar-wrap mt-1 min-w-0">
+        <div data-testid="home-budget-pill" className="tc-bar-wrap mt-1.5 min-w-0">
           <div
             data-testid="home-budget-bar"
             data-pct={String(barPct)}
             aria-hidden="true"
-            className="relative h-2 w-full"
+            className="relative h-2.5 w-full"
           >
             <svg
               aria-hidden="true"
@@ -259,7 +239,7 @@ export function HomeCostCard({
             </svg>
           </div>
 
-          <div className="tc-bar-meta mt-0.5 flex min-w-0 items-baseline justify-between gap-2 font-display text-xs tabular-nums">
+          <div className="tc-bar-meta mt-1 flex min-w-0 items-baseline justify-between gap-2 font-display text-xs tabular-nums">
             <span className="tc-used-text meta-quiet whitespace-nowrap font-medium text-ink-muted">
               {t('notebook.home.budgetUsedPct', { pct: budgetState.pct })}
             </span>
@@ -277,22 +257,43 @@ export function HomeCostCard({
         </div>
       )}
 
-      {resolvedCounter.phase === 'during' && (
-        <div className="mt-1 flex min-w-0 items-center justify-between gap-2 border-t border-dashed border-ink-soft/30 pt-1 font-display tabular-nums">
-          <div
-            data-testid="today-line"
-            className="tc-today-meta font-money min-w-0 truncate whitespace-nowrap font-display text-xs font-bold tabular-nums text-ink-soft"
-          >
-            {t('notebook.home.todaySpend', { amount: fmtHKDShort(resolvedTodaySpend) })}
-          </div>
+      <div className="tc-footer-row mt-1.5 flex min-h-11 min-w-0 items-center justify-between gap-2 border-t border-dashed border-ink-soft/30 font-display tabular-nums">
+        <div
+          data-testid="today-line"
+          className="tc-today-meta font-money min-w-0 truncate whitespace-nowrap font-display text-xs font-bold tabular-nums text-ink-soft"
+        >
+          {resolvedCounter.phase === 'during'
+            ? t('notebook.home.todaySpend', { amount: fmtHKDShort(resolvedTodaySpend) })
+            : resolvedCounter.label}
         </div>
-      )}
+
+        {showDetail && (
+          <button
+            type="button"
+            data-testid="home-cost-detail-toggle"
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            onClick={() => setLocalOpen((prev) => !prev)}
+            className="tc-detail-btn inline-flex min-h-11 min-h-[44px] min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 font-display text-xs font-bold tabular-nums text-route transition-colors hover:bg-paper/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          >
+            <span>{t('notebook.home.costDetail')}</span>
+            <span
+              aria-hidden="true"
+              className={`inline-block text-xs leading-none transition-transform ${
+                isOpen ? 'rotate-180' : ''
+              }`}
+            >
+              ▾
+            </span>
+          </button>
+        )}
+      </div>
 
       {showDetail && isOpen && (
         <div
           id={panelId}
           data-testid="home-cost-detail"
-          className="mb-0.5 mt-1 flex min-w-0 items-baseline justify-between gap-2 rounded-sm border border-ink-soft/25 bg-paper/75 px-2.5 py-1.5 font-display text-xs tabular-nums"
+          className="mb-1 mt-0.5 flex min-w-0 items-baseline justify-between gap-2 rounded-sm border border-ink-soft/25 bg-paper/75 px-2.5 py-1.5 font-display text-xs tabular-nums"
         >
           <span className="meta-quiet whitespace-nowrap text-ink-muted">
             {t('notebook.home.costDetailForeign')}
@@ -374,15 +375,15 @@ export default function Home({
   return (
     <div
       data-testid="home"
-      className="space-y-2 px-3.5 pb-5 pt-2 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 lg:px-4 lg:pt-3.5"
+      className="space-y-3.5 px-4 pb-6 pt-3.5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0"
     >
       {/* Left page: Cover card + 旅費 total block */}
       <div
         data-testid="summary"
-        className="min-w-0 space-y-1.5 lg:col-span-5 lg:col-start-1 lg:row-start-1 lg:space-y-3.5"
+        className="min-w-0 space-y-3.5 lg:col-span-5 lg:col-start-1 lg:row-start-1"
       >
         {/* 1. Taped cover card */}
-        <section className="jr-taped-card relative min-w-0 bg-paper px-3 py-1.5 lg:px-4 lg:pb-4 lg:pt-5">
+        <section className="jr-taped-card relative min-w-0 bg-paper px-3 pb-2 pt-3 lg:px-4 lg:pb-4 lg:pt-5">
           {/* Corner washi tapes (navy top-left, kraft top-right, tilted ±3°) */}
           <NavyTape
             tilt={-3}
@@ -397,9 +398,9 @@ export default function Home({
 
           <div className="flex min-w-0 items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              {/* Country place tag + flag dot for JP (+ before/after status tag + countdown) */}
+              {/* Country place tag + flag dot for JP (+ before/after status tag) */}
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-sm border border-ink-soft/35 bg-paper-shade/85 px-1.5 py-0.5 font-hand text-xs font-bold text-ink-soft">
+                <span className="inline-flex items-center gap-1.5 rounded-sm border border-ink-soft/35 bg-paper-shade/85 px-2 py-0.5 font-hand text-xs font-bold text-ink-soft">
                   {!dest.isFallback && <CountryFlag code={dest.code} className="h-3 w-4" />}
                   <span>{countryHeading}</span>
                 </span>
@@ -412,24 +413,16 @@ export default function Home({
                     )}
                   </span>
                 )}
-                {counter.phase !== 'during' && counter.label && (
-                  <span
-                    data-testid="trip-countdown"
-                    className="font-display text-xs font-bold tabular-nums text-route"
-                  >
-                    {counter.label}
-                  </span>
-                )}
               </div>
 
               {/* Hand-lettered trip title */}
-              <h1 className="story-critical mt-0.5 min-w-0 break-words font-hand text-2xl font-bold leading-tight tracking-wide text-ink lg:text-hero-sm">
+              <h1 className="story-critical mt-1 min-w-0 break-words font-hand text-2xl font-bold leading-tight tracking-wide text-ink lg:text-hero-sm">
                 {trip.name}
               </h1>
 
-              {/* Dates + companions metadata on one compact meta line (Huninn body font, tabular-nums) */}
-              <p className="meta-quiet mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-display text-xs leading-snug tabular-nums text-ink-muted sm:text-sm">
-                <span className="whitespace-nowrap">
+              {/* Dates + companions metadata (Huninn body font, tabular-nums) */}
+              <p className="meta-quiet mt-1 text-xs leading-snug tabular-nums text-ink-muted">
+                <span className="block whitespace-nowrap">
                   {t('notebook.home.dateRangeLine', {
                     startMonth: sm,
                     startDay: sd,
@@ -441,8 +434,8 @@ export default function Home({
                   })}
                 </span>
                 {companions.length > 0 && (
-                  <span className="truncate">
-                    · {t('notebook.home.companionsLine', {
+                  <span className="mt-0.5 block truncate">
+                    {t('notebook.home.companionsLine', {
                       names: companions.join(nameSep),
                     })}
                   </span>
@@ -495,7 +488,7 @@ export default function Home({
           {/* Destination map (JP coastline + route dots; others route dots only) + city paper tags */}
           <div
             data-testid={!dest.isFallback ? 'japan-mini-map' : undefined}
-            className="jr-home-map mt-1 min-w-0 overflow-hidden rounded-sm lg:mt-2.5"
+            className="jr-home-map mt-1.5 min-w-0 overflow-hidden rounded-sm lg:mt-2.5"
           >
             <DestinationMap
               trip={trip}
@@ -663,25 +656,25 @@ export default function Home({
         </section>
       )}
 
-      {/* 3. Actions: 掃描收據 (filled navy, camera icon) + 記一筆 (outline, pencil icon), compact */}
-      <div className="primary-actions-block primary-actions-block--desk grid min-w-0 grid-cols-2 gap-2.5 lg:col-span-5 lg:col-start-1 lg:row-start-2">
+      {/* 3. Actions: 掃描收據 (filled navy, camera icon) + 記一筆 (outline, pencil icon), r5.1 breathing room */}
+      <div className="primary-actions-block primary-actions-block--desk grid min-w-0 grid-cols-2 gap-3 lg:col-span-5 lg:col-start-1 lg:row-start-2">
         <button
           type="button"
           data-testid="home-scan"
           onClick={onScan}
-          className="btn-primary-shell jr-btn-navy inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 font-display text-base font-bold transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="btn-primary-shell jr-btn-navy inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
-          <CameraIcon className="h-4 w-4 shrink-0 text-paper" />
-          <span>{t('notebook.home.scanReceipt')}</span>
+          <CameraIcon className="h-5 w-5 shrink-0 text-paper" />
+          <span className="font-hand">{t('notebook.home.scanReceipt')}</span>
         </button>
         <button
           type="button"
           data-testid="home-add"
           onClick={onAdd}
-          className="btn-primary-shell jr-btn-paper inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 font-display text-base font-bold transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="btn-primary-shell jr-btn-paper inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
-          <PencilIcon className="h-4 w-4 shrink-0 text-route" />
-          <span>{t('notebook.home.addEntry')}</span>
+          <PencilIcon className="h-5 w-5 shrink-0 text-route" />
+          <span className="font-hand">{t('notebook.home.addEntry')}</span>
         </button>
       </div>
 
@@ -796,22 +789,6 @@ export default function Home({
   );
 }
 
-/**
- * Phone calendar cells are ~44px wide, so "$2,561" was cut to "$2,5…".
- * Compact whole-currency label that fits: 2.6k, 12k, 1.2M. Full amount stays in the day view.
- */
-function formatCellSpendCompact(amount) {
-  const n = Math.round(Number(amount) || 0);
-  if (n < 1000) return `$${n}`;
-  if (n < 10000) {
-    const k = Math.round(n / 100) / 10;
-    return `$${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}k`;
-  }
-  if (n < 1000000) return `$${Math.round(n / 1000)}k`;
-  const m = Math.round(n / 100000) / 10;
-  return `$${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
-}
-
 function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay }) {
   const { t } = useTranslation();
   const [y, m] = month.split('-').map(Number);
@@ -839,7 +816,7 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
   return (
     <div
       data-testid="calendar"
-      className="primary-actions-follow primary-actions-follow--desk-reset jr-grid jr-taped-card relative min-w-0 px-1 pb-2 pt-3 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:px-4 lg:pb-4 lg:pt-8"
+      className="primary-actions-follow primary-actions-follow--desk-reset jr-grid jr-taped-card relative min-w-0 px-1 pb-3 pt-7 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:px-4 lg:pb-4 lg:pt-8"
     >
       <NavyTape
         tilt={-3}
@@ -853,13 +830,13 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
       />
 
       <div className="absolute -top-3 left-1/2 z-10 -translate-x-1/2">
-        <WashiLabel tilt={1} className="px-3.5 py-0.5">
-          <PinIcon className="mr-1 h-3 w-3 text-stamp" />
+        <WashiLabel tilt={1} className="px-4 py-0.5">
+          <PinIcon className="mr-1 h-3.5 w-3.5 text-stamp" />
           <span>{t('notebook.home.itineraryLabel')}</span>
         </WashiLabel>
       </div>
 
-      <div className="mb-1 flex min-w-0 items-center justify-between gap-1.5 border-b border-ink-soft/30 pb-1">
+      <div className="mb-2 flex min-w-0 items-center justify-between gap-1.5 border-b border-ink-soft/30 pb-1.5">
         <button
           type="button"
           aria-label={t('notebook.home.prevMonthAria')}
@@ -884,7 +861,7 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
             )}
           </div>
           {hasValidTripDates && (
-            <p className="meta-quiet max-w-full truncate text-xs leading-tight tabular-nums text-ink-muted">
+            <p className="meta-quiet mt-0.5 max-w-full truncate text-xs tabular-nums text-ink-muted">
               {t('notebook.home.tripRangeSubtitle', {
                 startMonth: sm,
                 startDay: sd,
@@ -906,7 +883,7 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
         </button>
       </div>
 
-      <div className="mb-1 grid grid-cols-7 border-b border-dashed border-ink-soft/30 pb-0.5 text-center font-hand text-xs font-bold">
+      <div className="mb-1.5 grid grid-cols-7 border-b border-dashed border-ink-soft/30 pb-1 text-center font-hand text-xs font-bold">
         {WEEKDAY_KEYS.map((wKey, i) => (
           <div
             key={wKey}
@@ -917,7 +894,7 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
         ))}
       </div>
 
-      <div className="space-y-0.5 lg:space-y-1">
+      <div className="space-y-1">
         {weeks.map((week) => (
           <div
             key={week[0].iso}
@@ -969,22 +946,22 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
                   aria-current={isToday ? 'date' : undefined}
                   onClick={() => onOpenDay(c.iso)}
                   aria-label={`${cellDateLabel}${day?.title ? ` ${day.title}` : ''}`}
-                  className={`relative flex ${isTripDay ? 'min-h-[48px]' : 'min-h-11'} min-w-[44px] flex-col items-center justify-between gap-0.5 rounded-sm border px-0.5 py-0.5 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route lg:min-h-[66px] lg:p-1.5 ${cellBoxClass} ${
+                  className={`relative flex min-h-[60px] min-w-[44px] flex-col items-center justify-between gap-0.5 rounded-sm border px-0.5 py-1 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route lg:min-h-[66px] lg:p-1.5 ${cellBoxClass} ${
                     isSelected ? 'ring-2 ring-route' : ''
                   }`}
                 >
                   <div
-                    className={`flex w-full flex-col items-center gap-0.5 ${
+                    className={`flex w-full flex-col items-center gap-1 ${
                       canSideBySideLg
                         ? 'lg:flex-row lg:items-center lg:justify-between lg:gap-1'
                         : ''
                     }`}
                   >
                     {isStamped ? (
-                      <TodayRing className="h-5 w-5 shrink-0 lg:h-6 lg:w-6">{n}</TodayRing>
+                      <TodayRing className="h-6 w-6 shrink-0">{n}</TodayRing>
                     ) : (
                       <span
-                        className={`inline-flex h-4 shrink-0 items-center justify-center text-xs leading-none tabular-nums lg:h-5 ${dayTone}`}
+                        className={`inline-flex h-5 shrink-0 items-center justify-center text-xs leading-none tabular-nums ${dayTone}`}
                       >
                         {n}
                       </span>
@@ -1010,15 +987,14 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
                   {cellSpend > 0 ? (
                     <span
                       data-cell-spend
-                      className={`font-money block max-w-full whitespace-nowrap text-xs leading-none tabular-nums ${
+                      className={`font-money block max-w-full truncate text-xs leading-none tabular-nums ${
                         isStamped ? 'font-bold text-stamp' : 'text-ink-soft'
                       }`}
                     >
-                      <span className="lg:hidden">{formatCellSpendCompact(cellSpend)}</span>
-                      <span className="hidden lg:inline">{`$${Math.round(cellSpend).toLocaleString('en-US')}`}</span>
+                      {`$${Math.round(cellSpend).toLocaleString('en-US')}`}
                     </span>
                   ) : (
-                    <span className={isTripDay ? 'block h-3' : 'hidden lg:block lg:h-3'} aria-hidden="true" />
+                    <span className="block h-3" aria-hidden="true" />
                   )}
                 </button>
               );

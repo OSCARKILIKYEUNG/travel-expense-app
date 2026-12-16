@@ -242,14 +242,18 @@ export default function ExpenseCard({
       data-sticker-pop={stickerPop ? 'true' : undefined}
     >
       <article className={`jr-ticket${highlighted ? ' is-highlighted' : ''}`}>
+        <div className={`jr-ticket-head font-hand ${headTone}`} data-testid="expense-ticket-head">
+          {headLabel}
+        </div>
+        <div className="jr-ticket-perf" aria-hidden="true" />
         <div className="jr-ticket-body min-w-0 max-w-full">
           <div className="jr-ticket-row expense-row">
             <div className="expense-body min-w-0 flex-1">
-              <h3 className="expense-title story-critical line-clamp-2 break-words font-display text-base font-bold leading-snug text-ink">
+              <h3 className="expense-title story-critical line-clamp-2 break-words font-display text-sm font-bold leading-snug text-ink lg:line-clamp-1 lg:truncate lg:text-base">
                 {expense.store}
               </h3>
               {expense.place && (
-                <div className="expense-loc meta-quiet mt-0.5 flex min-w-0 items-center gap-1 whitespace-nowrap font-display text-xs text-ink-muted sm:text-sm">
+                <div className="expense-loc meta-quiet mt-0.5 flex min-w-0 items-center gap-1 whitespace-nowrap text-xs text-ink-muted">
                   <PinIcon className="h-3.5 w-3.5 shrink-0 text-stamp" />
                   <span className="min-w-0 truncate">{expense.place}</span>
                 </div>
@@ -257,11 +261,11 @@ export default function ExpenseCard({
             </div>
 
             <div className="expense-amt-col flex shrink-0 flex-col items-end text-right font-display tabular-nums">
-              <p className="expense-amount font-money story-critical whitespace-nowrap font-display text-base font-bold leading-snug text-ink sm:text-lg">
+              <p className="expense-amount font-money story-critical whitespace-nowrap text-sm font-bold leading-snug text-ink lg:text-base">
                 {fmtHKD(expense.hkdAmount)}
               </p>
               {expense.currency !== 'HKD' && (
-                <p className="expense-amount-sub font-money meta-quiet whitespace-nowrap font-display text-xs text-ink-muted sm:text-sm">
+                <p className="expense-amount-sub font-money meta-quiet whitespace-nowrap text-xs text-ink-muted">
                   {fmtJPY(expense.originalAmount)}
                 </p>
               )}
@@ -335,11 +339,6 @@ export default function ExpenseCard({
                   document.body,
                 )}
             </div>
-          </div>
-          {/* Category · person is second-layer info: shown under the shop name + amount row. */}
-          <div className="jr-ticket-perf jr-ticket-perf-below" aria-hidden="true" />
-          <div className={`jr-ticket-head jr-ticket-foot font-hand ${headTone}`} data-testid="expense-ticket-head">
-            {headLabel}
           </div>
           <div className="jr-ticket-inside min-w-0 max-w-full" data-testid="expense-ticket-inside">
             {receiptItems.panel}

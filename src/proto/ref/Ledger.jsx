@@ -285,11 +285,11 @@ export default function Ledger({
   return (
     <div
       data-testid="ledger"
-      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-2 px-4 pb-6 pt-2 lg:mx-auto lg:max-w-6xl lg:overflow-visible lg:pt-3.5"
+      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-3 px-4 pb-6 pt-3.5 lg:mx-auto lg:max-w-6xl lg:overflow-visible"
     >
-      <div className="min-w-0 space-y-2 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:space-y-0">
+      <div className="min-w-0 space-y-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:space-y-0">
         {/* Left column at lg: sticky rail with header, total card, undated hint, scan/add, search/filter, and person chips */}
-        <aside className="min-w-0 space-y-2 lg:col-span-5 lg:col-start-1 lg:row-start-1 lg:sticky lg:top-20 lg:self-start lg:space-y-3">
+        <aside className="min-w-0 space-y-3 lg:col-span-5 lg:col-start-1 lg:row-start-1 lg:sticky lg:top-20 lg:self-start">
           <div className="relative flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0">
               {showLedgerTitleScript && (
@@ -297,7 +297,7 @@ export default function Ledger({
                   {ledgerTitleScript}
                 </p>
               )}
-              <h1 className="story-critical whitespace-nowrap font-hand text-2xl font-bold leading-tight tracking-wider text-ink">
+              <h1 className="story-critical whitespace-nowrap font-hand text-2xl font-bold tracking-wider text-ink">
                 {ledgerTitle}
               </h1>
             </div>
@@ -319,7 +319,7 @@ export default function Ledger({
                     },
                   })
                 }
-                className="btn-secondary-shell jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 font-display text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                className="btn-secondary-shell jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 font-hand text-xs font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
               >
                 <RepayIcon className="h-4 w-4 shrink-0 text-route" />
                 <span>{t('notebook.settle.recordRepayment')}</span>
@@ -366,34 +366,30 @@ export default function Ledger({
           )}
 
           {/* Quick scan / manual add actions (matching Home) */}
-          <div className="grid min-w-0 grid-cols-2 gap-2.5">
+          <div className="grid min-w-0 grid-cols-2 gap-3">
             <button
               type="button"
               data-testid="ledger-scan"
               onClick={onScan}
-              className="btn-primary-shell jr-btn-navy inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 font-display text-base font-bold transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              className="btn-primary-shell jr-btn-navy inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
-              <CameraIcon className="h-4 w-4 shrink-0 text-paper" />
-              <span className="truncate">{t('notebook.home.scanReceipt')}</span>
+              <CameraIcon className="h-5 w-5 shrink-0 text-paper" />
+              <span className="truncate font-hand">{t('notebook.home.scanReceipt')}</span>
             </button>
             <button
               type="button"
               data-testid="ledger-add"
               onClick={onAdd}
-              className="btn-primary-shell jr-btn-paper inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 font-display text-base font-bold transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              className="btn-primary-shell jr-btn-paper inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
-              <PencilIcon className="h-4 w-4 shrink-0 text-route" />
-              <span className="truncate">{t('notebook.home.addEntry')}</span>
+              <PencilIcon className="h-5 w-5 shrink-0 text-route" />
+              <span className="truncate font-hand">{t('notebook.home.addEntry')}</span>
             </button>
           </div>
 
           {/* Search input + 篩選 button + Payer segmented control (quieter than primary).
               On phones the block starts collapsed; desktop keeps it in the sticky rail. */}
-          <div
-            className={`filter-bar-quiet jr-taped-card min-w-0 bg-paper-shade/60 ${
-              isMobileTools && !toolsOpen ? 'space-y-1 p-1' : 'space-y-2 p-2'
-            }`}
-          >
+          <div className="filter-bar-quiet jr-taped-card min-w-0 space-y-2 bg-paper-shade/60 p-2.5">
             {isMobileTools && (
               <button
                 ref={toolsBtnRef}
@@ -402,7 +398,7 @@ export default function Ledger({
                 aria-expanded={toolsOpen}
                 aria-controls="ledger-optional-tools"
                 onClick={onToolsToggle}
-                className="btn-secondary-shell inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 whitespace-nowrap rounded-sm border border-ink-soft/35 bg-paper/80 px-2.5 py-1 text-left font-display text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                className="btn-secondary-shell inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 whitespace-nowrap rounded-sm border border-ink-soft/35 bg-paper/80 px-2.5 py-1.5 text-left font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
               >
                 <span>{t('notebook.ledger.toolsToggle')}</span>
                 {optionalToolCount > 0 && (
@@ -534,22 +530,22 @@ export default function Ledger({
         </aside>
 
         {/* Right column at lg: expense list (date groups + cards) */}
-        <div className="min-w-0 space-y-3 lg:col-span-7 lg:col-start-6 lg:row-start-1">
+        <div className="min-w-0 space-y-4 lg:col-span-7 lg:col-start-6 lg:row-start-1">
           {loading ? (
             <LedgerSkeleton />
           ) : (
             <>
           {displayGroups.map((g) => (
-            <section key={g.key} data-testid={`ledger-group-${g.key}`} className="min-w-0 scroll-mt-20 space-y-1.5">
-              <div className="flex min-w-0 items-center gap-2">
+            <section key={g.key} data-testid={`ledger-group-${g.key}`} className="min-w-0 scroll-mt-20 space-y-2.5">
+              <div className="flex min-w-0 items-center gap-2.5 pt-0.5">
                 {g.iso ? (
                   <button
                     type="button"
                     data-notched-tab="date"
                     onClick={() => onOpenDay(g.iso)}
-                    className="inline-flex min-h-11 min-w-11 max-w-full items-center whitespace-nowrap py-0.5 text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                    className="inline-flex min-h-11 min-w-11 max-w-full items-center whitespace-nowrap py-1.5 text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
                   >
-                    <WashiLabel tilt={-1} className="truncate px-2.5 py-0.5">
+                    <WashiLabel tilt={-1} className="truncate px-3 py-1">
                       {fmtDate(g.iso)}
                     </WashiLabel>
                   </button>
@@ -559,19 +555,19 @@ export default function Ledger({
                     id="ledger-undated-label"
                     data-notched-tab="undated"
                     tabIndex={-1}
-                    className="inline-flex min-h-11 max-w-full items-center whitespace-nowrap py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                    className="inline-flex min-h-11 max-w-full items-center whitespace-nowrap py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-route"
                   >
-                    <span className="truncate rounded-sm border border-stamp bg-paper px-2.5 py-0.5 font-hand text-xs font-bold tracking-wider text-stamp">
+                    <span className="truncate rounded-sm border border-stamp bg-paper px-3 py-1 font-hand text-xs font-bold tracking-wider text-stamp">
                       {t('notebook.ledger.undated')}
                     </span>
                   </span>
                 )}
                 <span className="h-0 min-w-2 flex-1 border-t border-dashed border-ink-soft/40" />
-                <span className="font-money shrink-0 whitespace-nowrap rounded-sm border border-ink-soft/30 bg-paper-shade/85 px-2 py-0.5 font-display text-sm font-bold tabular-nums text-ink-soft">
+                <span className="font-money story-critical shrink-0 whitespace-nowrap rounded-sm border border-ink-soft/30 bg-paper-shade/85 px-2 py-0.5 font-display text-xs font-bold tabular-nums text-ink">
                   {fmtHKD(g.total)}
                 </span>
               </div>
-              <div className="min-w-0 space-y-2">
+              <div className="min-w-0 space-y-2.5">
                 {(g.settlements || []).map((s) => {
                   const unknown = hasUnknownParticipant(s, nonSharedPeople);
                   return (
