@@ -232,29 +232,28 @@ export default function DayView({
   return (
     <div
       data-testid="day-view"
-      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-2 px-4 pb-10 pt-2 lg:mx-auto lg:max-w-6xl lg:pb-0 lg:pt-3.5"
+      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-2.5 px-4 pb-10 pt-3.5 lg:mx-auto lg:max-w-6xl lg:pb-0"
     >
       {/* Top date navigator paper strip */}
-      <header className="jr-taped-card relative flex min-w-0 items-center gap-1 sm:gap-1.5 bg-paper px-1.5 sm:px-2 py-1">
+      <header className="jr-taped-card relative flex min-w-0 items-center gap-1 sm:gap-1.5 bg-paper px-1.5 sm:px-2 py-1.5">
         <button
           type="button"
           data-testid="back"
           onClick={onBack}
-          className="jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-2 sm:px-3 font-display text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-2 sm:px-3 font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
           {t('notebook.day.backToCalendar')}
         </button>
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 px-1">
-          {/* Control label for prev/next; the page date line above is the date heading. */}
-          <span data-testid="day-nav-date" className="shrink-0 whitespace-nowrap font-display text-sm font-medium text-ink-muted">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-1 sm:gap-1.5 px-0.5 sm:px-1">
+          <h1 className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink">
             {formattedDate}
-          </span>
+          </h1>
           <span
             data-notched-tab="day-badge"
-            className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-sm border py-0.5 font-display text-xs font-bold ${
+            className={`shrink-0 items-center whitespace-nowrap rounded-sm border py-0.5 font-hand text-meta font-bold ${
               dayN
-                ? 'hidden sm:inline-flex border-stamp/60 bg-paper px-1.5 text-stamp'
-                : 'border-dashed border-ink-muted bg-paper-shade px-1.5 tracking-tight text-ink-muted'
+                ? 'hidden sm:inline-flex border-stamp bg-paper px-2 text-stamp'
+                : 'inline-flex border-dashed border-ink-muted bg-paper-shade px-1.5 sm:px-2 tracking-tight text-ink-muted'
             }`}
           >
             {dayN ? t('notebook.day.dayBadge', { n: dayN }) : t('notebook.day.outsideTrip')}
@@ -285,7 +284,7 @@ export default function DayView({
       </header>
 
       {/* Mobile notebook index tabs (hidden at lg where both panes sit side by side) */}
-      <div className="space-y-1 lg:hidden">
+      <div className="space-y-1.5 lg:hidden">
         <div
           className="grid grid-cols-2 gap-1 rounded-sm border border-ink-soft/45 bg-paper-shade p-1"
           role="tablist"
@@ -318,11 +317,11 @@ export default function DayView({
             <span
               key={p}
               className={`rounded-full transition-all ${
-                index === i ? 'h-1.5 w-4 bg-route' : 'h-1.5 w-1.5 bg-ink-soft/30'
+                index === i ? 'h-2 w-5 bg-route' : 'h-2 w-2 bg-ink-soft/30'
               }`}
             />
           ))}
-          <span className="whitespace-nowrap font-display text-xs text-ink-muted">{hints[index]}</span>
+          <span className="whitespace-nowrap font-hand text-meta text-ink-muted">{hints[index]}</span>
         </div>
       </div>
 
@@ -340,6 +339,14 @@ export default function DayView({
             aria-hidden={!isDesktopLg && index !== 0}
             className="w-full min-w-0 shrink-0 touch-pan-y px-4 pb-6 lg:px-0"
           >
+            <DayStrip
+              text={strip}
+              n={dayN}
+              title={day.title}
+              hkd={stats.total}
+              nav={nav}
+              onDay={onDay}
+            />
             {editing ? (
               <ItineraryEditor
                 day={day}
@@ -367,6 +374,15 @@ export default function DayView({
             aria-hidden={!isDesktopLg && index !== 1}
             className="w-full min-w-0 shrink-0 touch-pan-y px-4 pb-6 lg:px-0"
           >
+            <DayStrip
+              text={strip}
+              n={dayN}
+              title={day.title}
+              hkd={stats.total}
+              nav={nav}
+              onDay={onDay}
+              className="lg:hidden"
+            />
             <DayExpenses
               trip={trip}
               iso={iso}
@@ -445,41 +461,43 @@ function ItineraryRead({
   );
 
   return (
-    <div className="jr-taped-card relative space-y-2.5 overflow-hidden bg-paper p-3">
-      {/* Header row: itinerary theme title + note tag on left, vignette & edit button directly paired on right */}
-      <div className="flex min-w-0 items-start justify-between gap-2.5">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="whitespace-nowrap font-display text-xs font-bold tracking-wider text-ink-soft">
-              {t('notebook.day.mainItinerary')}
-            </span>
-            {day.note && (
-              <WashiLabel tilt={-1} className="px-2.5 py-0.5">
-                {day.note}
-              </WashiLabel>
-            )}
+    <div className="jr-taped-card jr-grid relative space-y-3 overflow-hidden p-3">
+      {/* Header row: round stamp-red day stamp + label/title/note + top-right vignette & edit button */}
+      <div className="flex min-w-0 items-start gap-2.5">
+        <DayStampBadge top={stamp.top} bottom={stamp.bottom} />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="whitespace-nowrap font-hand text-xs font-bold tracking-wider text-ink-soft">
+                {t('notebook.day.mainItinerary')}
+              </span>
+              {day.note && (
+                <WashiLabel tilt={-1} className="px-2.5 py-0.5">
+                  {day.note}
+                </WashiLabel>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <DayVignette trip={trip} />
+              <button
+                type="button"
+                data-testid="itinerary-edit"
+                onClick={onEdit}
+                className="jr-btn-paper inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 font-hand text-meta font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              >
+                {t('notebook.day.editBtn')}
+              </button>
+            </div>
           </div>
 
-          <h2 className="break-words font-hand text-2xl font-bold leading-snug text-ink">
+          <h2 className="truncate whitespace-nowrap font-hand text-xl font-bold text-ink">
             {day.title || t('notebook.dayView.noTitle')}
           </h2>
         </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          <DayVignette trip={trip} />
-          <button
-            type="button"
-            data-testid="itinerary-edit"
-            onClick={onEdit}
-            className="jr-btn-paper inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 font-display text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-          >
-            {t('notebook.day.editBtn')}
-          </button>
-        </div>
       </div>
 
-      {/* Itinerary ▼ stack on calm paper */}
-      <div className="relative rounded-sm border border-ink-soft/35 bg-paper-shade/35 px-3 py-2.5">
+      {/* Itinerary ▼ stack on grid paper */}
+      <div className="jr-grid relative rounded-sm border border-ink-soft/35 bg-paper/90 px-3 py-2.5">
         <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
           <WashiLabel tilt={-1}>
             {t('notebook.day.stopsSummary', { count: orderedStops.length })}
@@ -496,14 +514,14 @@ function ItineraryRead({
                   aria-hidden="true"
                   className="my-0.5 flex w-12 items-center justify-center py-0.5 text-route opacity-100"
                 >
-                  <TriangleDownIcon className="h-3.5 w-3.5 fill-current text-route opacity-100 lg:h-4 lg:w-4" />
+                  <TriangleDownIcon className="h-3.5 w-3.5 fill-current text-route opacity-100 lg:h-5 lg:w-5" />
                 </div>
               )}
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2">
                 <span className="w-12 shrink-0 whitespace-nowrap rounded-sm border border-kraft-ink/25 bg-kraft px-1.5 py-0.5 text-center font-display text-meta font-bold tabular-nums text-kraft-ink">
                   {parseHHMM(s.time) || '—'}
                 </span>
-                <span className="min-w-0 flex-1 break-words font-display text-base font-medium leading-snug text-ink">
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-sm font-medium text-ink lg:text-base">
                   {s.title}
                 </span>
               </div>
@@ -529,46 +547,35 @@ function ItineraryRead({
         </ul>
       </div>
 
-      {/* 隨筆 note: compact single-line prompt when empty, readable ruled block when filled */}
-      {day.journal ? (
-        <div className="jr-ruled relative rounded-sm border border-ink-soft/35 bg-paper px-3 py-2">
-          <span className="mb-1 block whitespace-nowrap font-hand text-meta font-bold text-ink-soft">
-            {t('notebook.day.journalTitle')}
-          </span>
-          <p className="whitespace-pre-line break-words font-display text-base leading-relaxed text-ink">
-            {day.journal}
-          </p>
-        </div>
-      ) : (
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-sm border border-dashed border-ink-soft/35 bg-paper-shade/40 px-3 py-1.5">
-          <span className="whitespace-nowrap font-hand text-meta font-bold text-ink-soft">
-            {t('notebook.day.journalTitle')}
-          </span>
-          <p className="truncate font-display text-sm text-ink-muted">
-            {t('notebook.dayView.noJournal')}
-          </p>
-        </div>
-      )}
+      {/* 今日隨筆 ruled note */}
+      <div className="jr-ruled relative rounded-sm border border-ink-soft/35 px-3 py-2">
+        <span className="mb-1 block whitespace-nowrap font-hand text-meta font-bold text-ink-soft">
+          {t('notebook.day.journalTitle')}
+        </span>
+        <p className="line-clamp-2 break-words text-sm leading-relaxed text-ink">
+          {day.journal || t('notebook.dayView.noJournal')}
+        </p>
+      </div>
 
       {inTrip ? (
-        <div className="grid min-w-0 grid-cols-2 gap-2.5">
+        <div className="grid min-w-0 grid-cols-2 gap-3">
           <button
             type="button"
             data-testid="day-scan"
             onClick={onScan}
-            className="btn-primary-shell jr-btn-navy inline-flex min-h-11 w-full min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-2 font-display text-base font-bold transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route sm:gap-2 sm:px-3"
+            className="btn-primary-shell jr-btn-navy inline-flex min-h-[50px] w-full min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-2 py-2.5 text-sm font-bold tracking-tight transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route sm:gap-2 sm:px-3 sm:tracking-wider"
           >
-            <CameraIcon className="h-4 w-4 shrink-0 text-paper" />
-            <span>{t('notebook.day.scanReceipt')}</span>
+            <CameraIcon className="h-5 w-5 shrink-0 text-paper" />
+            <span className="font-hand">{t('notebook.day.scanReceipt')}</span>
           </button>
           <button
             type="button"
             data-testid="itinerary-add"
             onClick={onAdd}
-            className="btn-primary-shell jr-btn-paper inline-flex min-h-11 w-full min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-2 font-display text-base font-bold transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route sm:gap-2 sm:px-3"
+            className="btn-primary-shell jr-btn-paper inline-flex min-h-[50px] w-full min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-2 py-2.5 text-sm font-bold tracking-tight transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route sm:gap-2 sm:px-3 sm:tracking-wider"
           >
-            <PencilIcon className="h-4 w-4 shrink-0 text-route" />
-            <span>{t('notebook.day.addEntry')}</span>
+            <PencilIcon className="h-5 w-5 shrink-0 text-route" />
+            <span className="font-hand">{t('notebook.day.addEntry')}</span>
           </button>
         </div>
       ) : (
@@ -1424,21 +1431,21 @@ function DayExpenses({
     : 0;
   const shown = list.filter((e) => matchesPerson(e, person, people));
   return (
-    <div className="space-y-2">
-      <div className="jr-taped-card relative flex min-w-0 items-center justify-between gap-3 bg-paper px-3.5 py-2.5">
+    <div className="space-y-2.5">
+      <div className="jr-taped-card jr-grid relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="mb-1">
+          <div className="mb-1.5">
             <WashiLabel tilt={-1}>{t('notebook.day.dayTotal')}</WashiLabel>
           </div>
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-money story-critical whitespace-nowrap font-display text-[28px] font-bold leading-none tracking-tight tabular-nums text-ink lg:text-hero-sm">
+            <span className="whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
               {fmtHKD(stats.total)}
             </span>
             <span className="whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted">
               {t('notebook.day.countBeside', { count: stats.count })}
             </span>
           </div>
-          <p className="mt-1 whitespace-nowrap font-display text-xs tabular-nums text-ink-muted sm:text-sm">
+          <p className="mt-1 whitespace-nowrap font-display text-meta tabular-nums text-ink-muted">
             {t('notebook.day.scannedManualSummary', {
               scanned: stats.scanned,
               manual: stats.manual,

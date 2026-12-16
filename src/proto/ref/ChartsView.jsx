@@ -311,6 +311,9 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
   const displayCategory = (cat) => t(`categories.${cat}`, { defaultValue: cat });
   const hasExpenses = expenses.length > 0;
 
+  const primarySummaryLabel =
+    mode === 'review' ? t('notebook.charts.totalSpend') : t('notebook.charts.spentToday');
+  const primarySummaryValue = mode === 'review' ? total : tva.today;
   const secondarySummaryValue = mode === 'review' ? summaryAvg : tva.avg;
 
   const todaySection =
@@ -318,61 +321,32 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
       <section
         key="today"
         data-section="today"
-        className="jr-taped-card jr-grid relative min-w-0 space-y-2.5 p-3.5 lg:col-span-2"
+        className="jr-taped-card jr-grid relative min-w-0 space-y-3 p-3.5 lg:col-span-2"
       >
-        <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="mb-1">
           <WashiLabel tone="navy" tilt={-1}>
             {t('notebook.charts.todayTitle')}
           </WashiLabel>
-          <span className="font-display text-xs font-medium tabular-nums text-ink-muted">
-            {t('notebook.charts.itemsCount', { count: expenses.length })}
-          </span>
         </div>
 
-        <div className="min-w-0">
-          <p className="font-display text-xs font-bold text-ink-soft">
-            {t('notebook.charts.totalSpend')}
-          </p>
-          <p
-            data-testid="charts-trip-total"
-            className="font-money story-critical mt-0.5 break-words font-display text-[28px] font-bold leading-none tracking-tight tabular-nums text-ink lg:text-[32px]"
-          >
-            {fmt(total)}
-          </p>
-        </div>
-
-        {/* Before departure today's spend and the daily average are both 0 and read as "nothing spent". */}
-        {mode !== 'before' && (
-        <div
-          className={`grid min-w-0 gap-3 border-t border-dashed border-ink-soft/30 pt-2 ${
-            mode === 'review' ? 'grid-cols-1' : 'grid-cols-2'
-          }`}
-        >
-          {/* After the trip ends "today" is outside the trip, so 今日已花費 is not shown in review mode (as before this pass). */}
-          {mode !== 'review' && (
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="min-w-0">
-            <p className="font-display text-xs font-medium text-ink-muted">
-              {t('notebook.charts.spentToday')}
+            <p className="font-hand text-xs font-bold text-ink-muted">
+              {primarySummaryLabel}
             </p>
-            <p className="font-money mt-0.5 break-words font-display text-base font-bold leading-snug tabular-nums text-ink-soft sm:text-lg">
-              {fmt(tva.today)}
+            <p className="mt-0.5 break-words font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-route lg:text-3xl">
+              {fmt(primarySummaryValue)}
             </p>
           </div>
-          )}
-          <div
-            className={`min-w-0 ${
-              mode === 'review' ? '' : 'border-l border-dashed border-ink-soft/30 pl-3'
-            }`}
-          >
-            <p className="font-display text-xs font-medium text-ink-muted">
+          <div className="min-w-0 border-t border-dashed border-ink-soft/30 pt-2.5 sm:border-l sm:border-t-0 sm:pl-3.5 sm:pt-0">
+            <p className="font-hand text-xs font-bold text-ink-muted">
               {t('notebook.charts.tripDailyAvg')}
             </p>
-            <p className="font-money mt-0.5 break-words font-display text-base font-bold leading-snug tabular-nums text-ink-soft sm:text-lg">
+            <p className="mt-0.5 break-words font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink lg:text-3xl">
               {fmt(secondarySummaryValue)}
             </p>
           </div>
         </div>
-        )}
 
         {rem && (
           <div className="min-w-0 space-y-1.5 border-t border-dashed border-ink-soft/30 pt-2.5">
@@ -412,16 +386,20 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     <section
       key="payment"
       data-section="payment"
-      className="jr-taped-card relative min-w-0 space-y-2 bg-paper p-3.5"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-2.5 p-3.5"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <WashiLabel tilt={-1}>{t('notebook.charts.cashVsCard')}</WashiLabel>
-        <span className="font-display text-xs font-medium text-ink-muted">
+        <span className="text-xs font-medium text-ink-muted">
           {t('notebook.charts.tapToFilterLedger')}
         </span>
       </div>
 
-      <div className="flex h-3 overflow-hidden rounded-sm border border-ink/60 bg-paper-shade/75">
+      <p className="font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
+        {fmt(pay.total)}
+      </p>
+
+      <div className="flex h-3.5 overflow-hidden rounded-sm border border-ink/60 bg-paper-shade/75">
         {pay.cash.total > 0 && (
           <div
             className="jr-hatch h-full border-r border-ink/60 bg-mustard/75 transition-all last:border-r-0"
@@ -436,24 +414,22 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
         )}
       </div>
 
-      <div className="space-y-1.5">
+      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
         <button
           type="button"
           data-testid="chart-pay-cash"
           onClick={() => onOpenLedger?.({ payment: 'cash' })}
-          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-ink-soft/35 bg-paper-shade/35 px-3 py-1.5 text-left transition-colors hover:bg-paper-shade/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="flex min-h-11 min-w-0 flex-col items-start justify-center gap-0.5 rounded-sm border border-ink-soft/45 bg-paper px-3 py-2 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
-          <span className="inline-flex min-w-0 items-center gap-2 font-display text-sm font-bold text-ink">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 font-hand text-xs font-bold text-ink">
             <span
               aria-hidden="true"
-              className="jr-hatch h-3 w-3 shrink-0 rounded-sm border border-ink/60 bg-mustard/75"
+              className="jr-hatch h-2.5 w-2.5 shrink-0 rounded-sm border border-ink/60 bg-mustard/75"
             />
             <span>{t('notebook.charts.cash')}</span>
           </span>
-          <span className="inline-flex shrink-0 items-baseline gap-1.5 font-display text-sm font-bold tabular-nums text-ink">
-            <span>{fmt(pay.cash.total)}</span>
-            <span className="text-xs font-medium text-ink-muted">· {cashPct}%</span>
-            <span aria-hidden="true" className="text-xs text-ink-muted">›</span>
+          <span className="min-w-0 break-words font-display text-sm font-bold tabular-nums text-ink">
+            {fmt(pay.cash.total)} · {cashPct}%
           </span>
         </button>
 
@@ -461,19 +437,17 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
           type="button"
           data-testid="chart-pay-card"
           onClick={() => onOpenLedger?.({ payment: 'card' })}
-          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-ink-soft/35 bg-paper-shade/35 px-3 py-1.5 text-left transition-colors hover:bg-paper-shade/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="flex min-h-11 min-w-0 flex-col items-start justify-center gap-0.5 rounded-sm border border-ink-soft/45 bg-paper px-3 py-2 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
-          <span className="inline-flex min-w-0 items-center gap-2 font-display text-sm font-bold text-ink">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 font-hand text-xs font-bold text-ink">
             <span
               aria-hidden="true"
-              className="jr-hatch h-3 w-3 shrink-0 rounded-sm border border-ink/60 bg-route/70"
+              className="jr-hatch h-2.5 w-2.5 shrink-0 rounded-sm border border-ink/60 bg-route/70"
             />
             <span>{t('notebook.charts.card')}</span>
           </span>
-          <span className="inline-flex shrink-0 items-baseline gap-1.5 font-display text-sm font-bold tabular-nums text-ink">
-            <span>{fmt(pay.card.total)}</span>
-            <span className="text-xs font-medium text-ink-muted">· {cardPct}%</span>
-            <span aria-hidden="true" className="text-xs text-ink-muted">›</span>
+          <span className="min-w-0 break-words font-display text-sm font-bold tabular-nums text-ink">
+            {fmt(pay.card.total)} · {cardPct}%
           </span>
         </button>
       </div>
@@ -501,14 +475,15 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     <section
       key="category"
       data-section="category"
-      className="jr-taped-card relative min-w-0 space-y-2.5 bg-paper p-3.5"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-3 p-3.5"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div>
         <WashiLabel tilt={-1}>{t('notebook.charts.categoryTitle')}</WashiLabel>
-        <span className="font-display text-xs font-medium text-ink-muted">
-          {t('notebook.charts.tapToFilterLedger')}
-        </span>
       </div>
+
+      <p className="font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
+        {fmt(total)}
+      </p>
 
       <div className="flex flex-col items-center gap-3 lg:flex-row lg:items-center lg:gap-4">
         <div className="relative flex shrink-0 items-center justify-center">
@@ -597,13 +572,11 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
                   <JournalIcon name={row.cat} className="h-4 w-4 text-ink" />
                 </WashBlob>
                 <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                  <span className="min-w-0 break-words font-display text-sm font-bold text-ink">
+                  <span className="min-w-0 break-words font-hand text-sm font-bold text-ink">
                     {displayCategory(row.cat)} · {t('notebook.charts.itemsCount', { count: row.count })}
                   </span>
-                  <span className="inline-flex shrink-0 items-baseline gap-1 font-display text-sm font-bold tabular-nums text-ink">
-                    <span>{fmt(row.total)}</span>
-                    <span className="text-xs font-medium text-ink-muted">· {row.pct}%</span>
-                    <span aria-hidden="true" className="text-xs text-ink-muted">›</span>
+                  <span className="font-display text-sm font-bold tabular-nums text-ink">
+                    {fmt(row.total)} · {row.pct}%
                   </span>
                 </div>
               </button>
@@ -620,16 +593,22 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     <section
       key="daily"
       data-section="daily"
-      className="jr-taped-card relative min-w-0 space-y-2.5 bg-paper p-3.5 lg:order-1"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-2.5 p-3.5 lg:order-1"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div>
         <WashiLabel tilt={-1}>{t('notebook.charts.dailyTitle')}</WashiLabel>
-        {daily.rows.length > 0 && (
-          <span className="font-display text-xs font-semibold tabular-nums text-ink-soft">
-            {t('notebook.charts.dailyAvgAmount', { amount: fmt(daily.avg) })}
-          </span>
-        )}
       </div>
+
+      {daily.rows.length > 0 && (
+        <div>
+          <p className="font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
+            {fmt(daily.avg)}
+          </p>
+          <p className="mt-0.5 font-hand text-xs font-bold text-ink-muted">
+            {t('notebook.charts.dailyAvg')}
+          </p>
+        </div>
+      )}
 
       {daily.rows.length === 0 ? (
         <div
@@ -719,17 +698,20 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     <section
       key="top5"
       data-section="top5"
-      className="jr-taped-card relative min-w-0 space-y-2 bg-paper p-3.5"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-2.5 p-3.5"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div>
         <WashiLabel tilt={-1}>{t('notebook.charts.top5Title')}</WashiLabel>
-        <span className="font-display text-xs font-medium text-ink-muted">
-          {t('notebook.charts.tapToViewLedger')}
-        </span>
       </div>
 
-      <div className="space-y-1.5">
-        {top5.map((e, idx) => {
+      {top5[0] && (
+        <p className="font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
+          {fmt(top5[0].hkdAmount)}
+        </p>
+      )}
+
+      <div className="space-y-2">
+        {top5.map((e) => {
           const washTone = CATEGORY_WASH_TONE[e.category] || 'leaf';
           const washShape = CATEGORY_WASH_SHAPE[e.category] || 1;
           return (
@@ -738,25 +720,21 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
               type="button"
               data-testid={`chart-top-${e.id}`}
               onClick={() => onOpenLedger?.({ focus: e.id })}
-              className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-ink-soft/35 bg-paper-shade/35 px-2.5 py-1.5 text-left transition-colors hover:bg-paper-shade/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2.5 rounded-sm border border-ink-soft/40 bg-paper px-3 py-2 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border border-ink-soft/35 bg-paper font-display text-xs font-bold tabular-nums text-ink-soft">
-                {idx + 1}
-              </span>
-              <WashBlob tone={washTone} shape={washShape} className="h-7 w-7 shrink-0">
-                <JournalIcon name={e.category} className="h-3.5 w-3.5 text-ink" />
+              <WashBlob tone={washTone} shape={washShape} className="h-9 w-9 shrink-0">
+                <JournalIcon name={e.category} className="h-4 w-4 text-ink" />
               </WashBlob>
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 break-words font-display text-sm font-bold leading-snug text-ink sm:text-base">
+                <p className="line-clamp-2 break-words text-sm font-bold leading-snug text-ink">
                   {e.store}
                 </p>
-                <p className="mt-0.5 font-display text-xs text-ink-muted">
+                <p className="mt-0.5 text-xs text-ink-muted">
                   {e.date ? shortDayLabel(expenseDateKey(e.date), t) : t('notebook.charts.undated')}
                 </p>
               </div>
-              <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap font-display text-base font-bold tabular-nums text-ink">
-                <span>{fmt(e.hkdAmount)}</span>
-                <span aria-hidden="true" className="text-xs text-ink-muted">›</span>
+              <span className="shrink-0 whitespace-nowrap font-display text-base font-bold tabular-nums text-route">
+                {fmt(e.hkdAmount)}
               </span>
             </button>
           );
@@ -769,16 +747,20 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     <section
       key="assignee"
       data-section="assignee"
-      className="jr-taped-card relative min-w-0 space-y-2 bg-paper p-3.5 lg:order-4"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-2.5 p-3.5 lg:order-4"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <WashiLabel tilt={-1}>{t('notebook.charts.assigneeTitle')}</WashiLabel>
-        <span className="font-display text-xs font-medium text-ink-muted">
+        <span className="text-xs text-ink-muted">
           {t('notebook.charts.tapToViewLedger')}
         </span>
       </div>
 
-      <div className="space-y-1.5">
+      <p className="font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
+        {fmt(assignee.total)}
+      </p>
+
+      <div className="space-y-2">
         {assignee.rows.map((row) => {
           const pIdx = participants.indexOf(row.person);
           const fillTone =
@@ -789,7 +771,6 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
                 : pIdx === 1
                   ? 'bg-mustard/75'
                   : 'bg-sage/75';
-          const isZeroSpend = row.total === 0 && row.count === 0;
           const barPct = row.total > 0 ? Math.min(100, Math.max(4, row.pct)) : 0;
           return (
             <button
@@ -797,45 +778,24 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
               type="button"
               data-testid={`chart-assignee-${row.person}`}
               onClick={() => onOpenLedger?.({ person: row.person })}
-              className={`min-h-11 w-full min-w-0 rounded-sm border px-3 py-1.5 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
-                isZeroSpend
-                  ? 'flex items-center justify-between border-dashed border-ink-soft/30 bg-paper/60'
-                  : 'space-y-1 border-ink-soft/35 bg-paper-shade/35'
-              }`}
+              className="min-h-11 w-full min-w-0 space-y-1.5 rounded-sm border border-ink-soft/40 bg-paper px-3 py-2 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
-              {isZeroSpend ? (
-                <>
-                  <span className="min-w-0 break-words font-display text-sm font-bold text-ink-soft">
-                    {displayPerson(row.person)}
-                  </span>
-                  <span className="font-display text-xs font-medium text-ink-muted">
-                    {t('notebook.charts.noSpend')}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                    <span className="min-w-0 break-words font-display text-sm font-bold text-ink">
-                      {displayPerson(row.person)}
-                    </span>
-                    <span className="inline-flex shrink-0 items-baseline gap-1 font-display text-sm font-bold tabular-nums text-ink">
-                      <span>{fmt(row.total)}</span>
-                      <span className="text-xs font-medium text-ink-muted">
-                        · {row.pct}% · {t('notebook.charts.itemsCount', { count: row.count })}
-                      </span>
-                      <span aria-hidden="true" className="text-xs text-ink-muted">›</span>
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-sm border border-ink/50 bg-paper-shade/75">
-                    {barPct > 0 && (
-                      <div
-                        className={`jr-hatch h-full transition-all ${fillTone}`}
-                        style={{ width: `${barPct}%` }}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
+              <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <span className="min-w-0 break-words font-hand text-xs font-bold text-ink">
+                  {displayPerson(row.person)}
+                </span>
+                <span className="font-display text-sm font-bold tabular-nums text-ink">
+                  {fmt(row.total)} · {t('notebook.charts.itemsCount', { count: row.count })}
+                </span>
+              </div>
+              <div className="h-3 overflow-hidden rounded-sm border border-ink/60 bg-paper-shade/75">
+                {barPct > 0 && (
+                  <div
+                    className={`jr-hatch h-full transition-all ${fillTone}`}
+                    style={{ width: `${barPct}%` }}
+                  />
+                )}
+              </div>
             </button>
           );
         })}
@@ -857,21 +817,17 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     <section
       key="settle"
       data-section="settle"
-      className="jr-taped-card relative min-w-0 space-y-2 bg-paper p-3.5 lg:order-3"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-2.5 p-3.5 lg:order-3"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div>
         <WashiLabel tilt={-1}>{t('notebook.charts.settleTitle')}</WashiLabel>
-        {settlement.transfers.length > 0 && (
-          <span
-            data-testid="charts-settle-outstanding"
-            className="font-money font-display text-sm font-semibold tabular-nums text-ink-soft"
-          >
-            {t('notebook.charts.settleOutstanding', { amount: fmt(settleHeadlineAmount) })}
-          </span>
-        )}
       </div>
 
-      <div className="space-y-1.5">
+      <p className="font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
+        {fmt(settleHeadlineAmount)}
+      </p>
+
+      <div className="space-y-2">
         {settlement.rows.map((row) => {
           const isPositive = row.net > 0.5;
           const isNegative = row.net < -0.5;
@@ -1313,7 +1269,7 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
   return (
     <div
       data-testid="page-charts"
-      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-2.5 px-4 pb-6 pt-2 lg:mx-auto lg:max-w-6xl lg:pt-3.5"
+      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-3 px-4 pb-6 pt-3.5 lg:mx-auto lg:max-w-6xl"
     >
       <div className="relative flex min-w-0 items-center justify-between gap-2">
         <div className="min-w-0">
@@ -1322,11 +1278,11 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
               {chartsTitleScript}
             </p>
           )}
-          <h1 className="font-hand text-2xl font-bold leading-tight tracking-wider text-ink">{chartsTitle}</h1>
+          <h1 className="font-hand text-2xl font-bold tracking-wider text-ink">{chartsTitle}</h1>
         </div>
       </div>
 
-      <div className="min-w-0 space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="min-w-0 space-y-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
         {todaySection}
         {hasExpenses ? (
           <>

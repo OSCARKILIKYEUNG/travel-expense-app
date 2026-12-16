@@ -113,25 +113,24 @@ describe('DayView Batch A7 journal-artwork redesign', () => {
     expect(html).toContain('← 月曆');
     expect(html).toContain('第5天');
     expect(html).toContain('10月22日');
+    expect(html).toContain('第5天・富士山一日遊・HKD $1,086');
     expect(html).not.toContain('Day 5');
     expect(html).not.toContain('Oct 22');
     expect(html).not.toContain('月曆小字：');
     expect(html).toContain('>富士<');
-    expect(html).toContain('>主行程<');
-    expect(html).toContain('行程 · 4 站');
-    expect(html).toContain('>隨筆<');
-    expect(html).not.toContain('今日主行程');
-    expect(html).not.toContain('今日行程');
-    expect(html).not.toContain('今日隨筆');
+    expect(html).toContain('今日行程 · 4 站');
+    expect(html).toContain('lg:h-5 lg:w-5');
     expect(html).toContain('py-0.5 text-route opacity-100');
     expect(html).toContain('3 筆');
     expect(html).toContain('jr-ruled');
     expect(html).toContain('line-clamp-2');
     expect(html).toContain('data-pack="jp"');
 
-    // Redundant DayStrip and round DayStampBadge repeats are removed
-    expect(html).not.toContain('data-testid="day-strip"');
-    expect(html).not.toContain('data-testid="day-stamp"');
+    // pane-expenses DayStrip carries lg:hidden while pane-itinerary DayStrip does not
+    const strips = [...html.matchAll(/<div[^>]*data-testid="day-strip"[^>]*>/g)].map((m) => m[0]);
+    expect(strips).toHaveLength(2);
+    expect(strips[0]).not.toContain('lg:hidden');
+    expect(strips[1]).toContain('lg:hidden');
 
     // Non-Japan trip uses generic pack vignette
     const krTrip = {
