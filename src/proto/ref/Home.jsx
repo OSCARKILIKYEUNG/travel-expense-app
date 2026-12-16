@@ -165,26 +165,54 @@ export function HomeCostCard({
   const panelId = 'home-cost-detail-panel';
 
   return (
-    <section className="jr-taped-card tc-card relative min-w-0 bg-paper-shade/90 px-3.5 pb-1 pt-2.5">
+    <section className="jr-taped-card jr-read-panel tc-card relative min-w-0 px-3.5 pb-2 pt-2">
       <NavyTape
         tilt={2}
         className="absolute -top-2.5 right-3 z-10 h-3 w-14"
       />
 
-      <div className="tc-top-row mb-1.5 pr-16">
+      <div className="tc-top-row mb-1 flex min-w-0 items-center justify-between gap-2">
         <WashiLabel tilt={-2}>{t('notebook.home.expenseLabel')}</WashiLabel>
+        {showDetail && (
+          <button
+            type="button"
+            data-testid="home-cost-detail-toggle"
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            onClick={() => setLocalOpen((prev) => !prev)}
+            className="tc-detail-btn -my-1 inline-flex min-h-11 min-h-[44px] min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 font-display text-xs font-semibold tabular-nums text-route transition-colors hover:bg-paper-shade/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          >
+            <span>{t('notebook.home.costDetail')}</span>
+            <span
+              aria-hidden="true"
+              className={`inline-block text-xs leading-none transition-transform ${
+                isOpen ? 'rotate-180' : ''
+              }`}
+            >
+              ▾
+            </span>
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <h2
           data-testid="trip-total"
-          className="tc-hero-total font-money story-critical whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink lg:text-hero-sm"
+          className="tc-hero-total jr-amount-hero font-money story-critical whitespace-nowrap font-display text-amount-hero font-bold leading-none tracking-tight tabular-nums text-ink"
         >
           {fmtHKD(resolvedTotal)}
         </h2>
         <p className="meta-quiet whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted">
           {t('notebook.home.recordsCount', { count: resolvedCount })}
         </p>
+        {resolvedCounter.phase === 'during' && (
+          <div
+            data-testid="today-line"
+            className="tc-today-meta font-money ml-auto min-w-0 truncate whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted"
+          >
+            {t('notebook.home.todaySpend', { amount: fmtHKDShort(resolvedTodaySpend) })}
+          </div>
+        )}
       </div>
 
       {budgetState && (
@@ -193,7 +221,7 @@ export function HomeCostCard({
             data-testid="home-budget-bar"
             data-pct={String(barPct)}
             aria-hidden="true"
-            className="relative h-2.5 w-full"
+            className="relative h-2 w-full"
           >
             <svg
               aria-hidden="true"
@@ -205,7 +233,7 @@ export function HomeCostCard({
             >
               <path
                 d="M2 2.4 C78 1.7, 158 2.8, 236 2.1 C268 1.9, 292 2.5, 306 2.2 L306.3 9.7 C248 10.2, 162 9.3, 84 10.1 C42 10.3, 16 9.6, 1.8 9.8 Z"
-                fill="rgb(var(--c-paper))"
+                fill="rgb(var(--c-paper-shade))"
               />
               {barPct > 0 && (
                 <path
@@ -223,8 +251,8 @@ export function HomeCostCard({
               )}
               <path
                 d="M2 2.4 C78 1.7, 158 2.8, 236 2.1 C268 1.9, 292 2.5, 306 2.2 L306.3 9.7 C248 10.2, 162 9.3, 84 10.1 C42 10.3, 16 9.6, 1.8 9.8 Z"
-                stroke="rgb(var(--c-ink-soft))"
-                strokeWidth="1.35"
+                stroke="rgb(var(--c-ink-soft) / 0.65)"
+                strokeWidth="1.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -232,7 +260,7 @@ export function HomeCostCard({
                 <path
                   d={`M${fillEndX} 1.1 L${fillEndX} 10.9`}
                   stroke="rgb(var(--c-ink-soft))"
-                  strokeWidth="1.5"
+                  strokeWidth="1.35"
                   strokeLinecap="round"
                 />
               )}
@@ -245,8 +273,8 @@ export function HomeCostCard({
             </span>
             <span
               data-testid="home-budget-remaining"
-              className={`tc-remain-text font-money story-critical whitespace-nowrap font-bold ${
-                budgetState.over ? 'text-stamp' : 'text-ink'
+              className={`tc-remain-text font-money whitespace-nowrap ${
+                budgetState.over ? 'font-bold text-stamp' : 'font-medium text-ink-muted'
               }`}
             >
               {budgetState.over
@@ -257,43 +285,11 @@ export function HomeCostCard({
         </div>
       )}
 
-      <div className="tc-footer-row mt-1.5 flex min-h-11 min-w-0 items-center justify-between gap-2 border-t border-dashed border-ink-soft/30 font-display tabular-nums">
-        <div
-          data-testid="today-line"
-          className="tc-today-meta font-money min-w-0 truncate whitespace-nowrap font-display text-xs font-bold tabular-nums text-ink-soft"
-        >
-          {resolvedCounter.phase === 'during'
-            ? t('notebook.home.todaySpend', { amount: fmtHKDShort(resolvedTodaySpend) })
-            : resolvedCounter.label}
-        </div>
-
-        {showDetail && (
-          <button
-            type="button"
-            data-testid="home-cost-detail-toggle"
-            aria-expanded={isOpen}
-            aria-controls={panelId}
-            onClick={() => setLocalOpen((prev) => !prev)}
-            className="tc-detail-btn inline-flex min-h-11 min-h-[44px] min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 font-display text-xs font-bold tabular-nums text-route transition-colors hover:bg-paper/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-          >
-            <span>{t('notebook.home.costDetail')}</span>
-            <span
-              aria-hidden="true"
-              className={`inline-block text-xs leading-none transition-transform ${
-                isOpen ? 'rotate-180' : ''
-              }`}
-            >
-              ▾
-            </span>
-          </button>
-        )}
-      </div>
-
       {showDetail && isOpen && (
         <div
           id={panelId}
           data-testid="home-cost-detail"
-          className="mb-1 mt-0.5 flex min-w-0 items-baseline justify-between gap-2 rounded-sm border border-ink-soft/25 bg-paper/75 px-2.5 py-1.5 font-display text-xs tabular-nums"
+          className="mt-1.5 flex min-w-0 items-baseline justify-between gap-2 rounded-sm border border-ink-soft/25 bg-paper px-2.5 py-1.5 font-display text-xs tabular-nums"
         >
           <span className="meta-quiet whitespace-nowrap text-ink-muted">
             {t('notebook.home.costDetailForeign')}
@@ -375,15 +371,15 @@ export default function Home({
   return (
     <div
       data-testid="home"
-      className="space-y-3.5 px-4 pb-6 pt-3.5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0"
+      className="space-y-2.5 px-4 pb-6 pt-2 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 lg:pt-3.5"
     >
       {/* Left page: Cover card + 旅費 total block */}
       <div
         data-testid="summary"
-        className="min-w-0 space-y-3.5 lg:col-span-5 lg:col-start-1 lg:row-start-1"
+        className="min-w-0 space-y-2.5 lg:col-span-5 lg:col-start-1 lg:row-start-1 lg:space-y-3.5"
       >
-        {/* 1. Taped cover card */}
-        <section className="jr-taped-card relative min-w-0 bg-paper px-3 pb-2 pt-3 lg:px-4 lg:pb-4 lg:pt-5">
+        {/* 1. Taped cover card — integrated trip identity (name, date range, status, countdown, compact companions & map) */}
+        <section className="jr-taped-card relative min-w-0 bg-paper px-3 pb-2 pt-2.5 lg:px-4 lg:pb-4 lg:pt-5">
           {/* Corner washi tapes (navy top-left, kraft top-right, tilted ±3°) */}
           <NavyTape
             tilt={-3}
@@ -398,31 +394,39 @@ export default function Home({
 
           <div className="flex min-w-0 items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              {/* Country place tag + flag dot for JP (+ before/after status tag) */}
+              {/* Country place tag + status + countdown/day progress integrated into trip identity */}
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-sm border border-ink-soft/35 bg-paper-shade/85 px-2 py-0.5 font-hand text-xs font-bold text-ink-soft">
+                <span className="inline-flex items-center gap-1 rounded-sm border border-ink-soft/35 bg-paper-shade/85 px-1.5 py-0.5 font-hand text-xs font-semibold text-ink-soft">
                   {!dest.isFallback && <CountryFlag code={dest.code} className="h-3 w-4" />}
                   <span>{countryHeading}</span>
                 </span>
                 {counter.phase !== 'during' && (
-                  <span className="rounded-sm border border-stamp/40 bg-paper px-1.5 py-0.5 font-hand text-xs font-bold text-stamp">
-                    {t(
-                      counter.phase === 'before'
-                        ? 'notebook.home.stampBefore'
-                        : 'notebook.home.stampAfter',
-                    )}
-                  </span>
+                  <>
+                    <span className="rounded-sm border border-stamp/40 bg-paper px-1.5 py-0.5 font-hand text-xs font-semibold text-stamp">
+                      {t(
+                        counter.phase === 'before'
+                          ? 'notebook.home.stampBefore'
+                          : 'notebook.home.stampAfter',
+                      )}
+                    </span>
+                    <span
+                      data-testid="trip-counter"
+                      className="rounded-sm border border-route/30 bg-route-soft/55 px-1.5 py-0.5 font-display text-xs font-semibold tabular-nums text-route"
+                    >
+                      {counter.label}
+                    </span>
+                  </>
                 )}
               </div>
 
-              {/* Hand-lettered trip title */}
-              <h1 className="story-critical mt-1 min-w-0 break-words font-hand text-2xl font-bold leading-tight tracking-wide text-ink lg:text-hero-sm">
+              {/* Hand-lettered trip title (primary identification, stronger than header switcher) */}
+              <h1 className="jr-page-title story-critical mt-1 min-w-0 break-words font-hand text-page-title font-bold leading-tight tracking-wide text-ink">
                 {trip.name}
               </h1>
 
-              {/* Dates + companions metadata (Huninn body font, tabular-nums) */}
-              <p className="meta-quiet mt-1 text-xs leading-snug tabular-nums text-ink-muted">
-                <span className="block whitespace-nowrap">
+              {/* Compressed dates + companions metadata on one compact row */}
+              <p className="meta-quiet mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs leading-snug tabular-nums text-ink-muted">
+                <span className="whitespace-nowrap">
                   {t('notebook.home.dateRangeLine', {
                     startMonth: sm,
                     startDay: sd,
@@ -434,7 +438,8 @@ export default function Home({
                   })}
                 </span>
                 {companions.length > 0 && (
-                  <span className="mt-0.5 block truncate">
+                  <span className="min-w-0 truncate">
+                    ·{' '}
                     {t('notebook.home.companionsLine', {
                       names: companions.join(nameSep),
                     })}
@@ -457,7 +462,7 @@ export default function Home({
             <div
               aria-hidden="true"
               data-testid="landscape-strip"
-              className="pointer-events-none shrink-0 pt-0.5 select-none"
+              className="pointer-events-none hidden shrink-0 pt-0.5 select-none sm:flex"
             >
               <Suspense
                 fallback={
@@ -485,10 +490,10 @@ export default function Home({
             </div>
           </div>
 
-          {/* Destination map (JP coastline + route dots; others route dots only) + city paper tags */}
+          {/* Destination map (compressed height ~48px on mobile via .jr-home-map svg) */}
           <div
             data-testid={!dest.isFallback ? 'japan-mini-map' : undefined}
-            className="jr-home-map mt-1.5 min-w-0 overflow-hidden rounded-sm lg:mt-2.5"
+            className="jr-home-map mt-1 min-w-0 overflow-hidden rounded-sm lg:mt-2"
           >
             <DestinationMap
               trip={trip}
@@ -656,24 +661,24 @@ export default function Home({
         </section>
       )}
 
-      {/* 3. Actions: 掃描收據 (filled navy, camera icon) + 記一筆 (outline, pencil icon), r5.1 breathing room */}
-      <div className="primary-actions-block primary-actions-block--desk grid min-w-0 grid-cols-2 gap-3 lg:col-span-5 lg:col-start-1 lg:row-start-2">
+      {/* 3. Actions: 掃描收據 (filled navy, camera icon) + 記一筆 (outline, pencil icon), compact for first-screen calendar */}
+      <div className="primary-actions-block primary-actions-block--desk grid min-w-0 grid-cols-2 gap-2.5 lg:col-span-5 lg:col-start-1 lg:row-start-2">
         <button
           type="button"
           data-testid="home-scan"
           onClick={onScan}
-          className="btn-primary-shell jr-btn-navy inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="btn-primary-shell jr-btn-navy inline-flex min-h-[44px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-bold tracking-wide transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
-          <CameraIcon className="h-5 w-5 shrink-0 text-paper" />
+          <CameraIcon className="h-4 w-4 shrink-0 text-paper" />
           <span className="font-hand">{t('notebook.home.scanReceipt')}</span>
         </button>
         <button
           type="button"
           data-testid="home-add"
           onClick={onAdd}
-          className="btn-primary-shell jr-btn-paper inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          className="btn-primary-shell jr-btn-paper inline-flex min-h-[44px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-bold tracking-wide transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
-          <PencilIcon className="h-5 w-5 shrink-0 text-route" />
+          <PencilIcon className="h-4 w-4 shrink-0 text-route" />
           <span className="font-hand">{t('notebook.home.addEntry')}</span>
         </button>
       </div>
@@ -816,7 +821,7 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
   return (
     <div
       data-testid="calendar"
-      className="primary-actions-follow primary-actions-follow--desk-reset jr-grid jr-taped-card relative min-w-0 px-1 pb-3 pt-7 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:px-4 lg:pb-4 lg:pt-8"
+      className="primary-actions-follow primary-actions-follow--desk-reset jr-grid jr-taped-card relative min-w-0 px-1 pb-2.5 pt-4 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:px-4 lg:pb-4 lg:pt-8"
     >
       <NavyTape
         tilt={-3}
@@ -836,7 +841,7 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
         </WashiLabel>
       </div>
 
-      <div className="mb-2 flex min-w-0 items-center justify-between gap-1.5 border-b border-ink-soft/30 pb-1.5">
+      <div className="mb-1.5 flex min-w-0 items-center justify-between gap-1.5 border-b border-ink-soft/30 pb-1">
         <button
           type="button"
           aria-label={t('notebook.home.prevMonthAria')}

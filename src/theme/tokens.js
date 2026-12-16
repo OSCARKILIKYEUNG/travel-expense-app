@@ -186,6 +186,39 @@ export const typeScale = {
     mobileLineHeight: '1',
     desktopLineHeight: '1',
   },
+  'amount-hero': {
+    sizeVar: '--fs-amount-hero',
+    lineHeightVar: '--lh-amount-hero',
+    mobileSize: '28px',
+    desktopSize: '32px',
+    mobileLineHeight: '1.1',
+    desktopLineHeight: '1.1',
+  },
+  'page-title': {
+    sizeVar: '--fs-page-title',
+    lineHeightVar: '--lh-page-title',
+    mobileSize: '24px',
+    desktopSize: '28px',
+    mobileLineHeight: '1.2',
+    desktopLineHeight: '1.2',
+  },
+  'section-title': {
+    sizeVar: '--fs-section-title',
+    lineHeightVar: '--lh-section-title',
+    mobileSize: '18px',
+    desktopSize: '20px',
+    mobileLineHeight: '1.3',
+    desktopLineHeight: '1.3',
+  },
+};
+
+export const hierarchySpace = {
+  pageX: '16px',
+  pageXLg: '20px',
+  cardPad: '16px',
+  cardPadCompact: '12px',
+  sectionGap: '24px',
+  blockGap: '12px',
 };
 
 export const themeColor = palette['teal-strong'];

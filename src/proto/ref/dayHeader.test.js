@@ -118,7 +118,7 @@ describe('DayView Batch A7 journal-artwork redesign', () => {
     expect(html).not.toContain('Oct 22');
     expect(html).not.toContain('月曆小字：');
     expect(html).toContain('>富士<');
-    expect(html).toContain('今日行程 · 4 站');
+    expect(html).toContain('當日行程 · 4 站');
     expect(html).toContain('lg:h-5 lg:w-5');
     expect(html).toContain('py-0.5 text-route opacity-100');
     expect(html).toContain('3 筆');

@@ -703,7 +703,7 @@
     "charts": {
       "title": "Charts",
       "titleScript": "Charts",
-      "todayTitle": "Today",
+      "todayTitle": "Trip overview",
       "undated": "No date",
       "spentToday": "Spent today",
       "tripDailyAvg": "Daily avg",
@@ -904,7 +904,7 @@
     },
     "dayView": {
       "noTitle": "No title yet",
-      "noJournal": "No note yet",
+      "noJournal": "Tap to jot a note for this day",
       "outsideNoExpenses": "Outside trip · No expenses on this day"
     },
     "day": {
@@ -918,11 +918,11 @@
       "tabExpenses": "Day spending",
       "swipeLeftHint": "Swipe left for spending",
       "swipeRightHint": "Swipe right for itinerary",
-      "mainItinerary": "Today's plan",
+      "mainItinerary": "Day plan",
       "editBtn": "✎ Edit",
       "stopsSummary": "Itinerary · {{count}} stops",
       "calendarNoteValue": "Calendar tag: {{note}}",
-      "journalTitle": "Today's note",
+      "journalTitle": "Day note",
       "scanReceipt": "Scan receipt",
       "addEntry": "Add entry",
       "outsideTripBanner": "Outside trip · Not counted in trip spending",
@@ -972,7 +972,7 @@
       "itineraryTitle": "No itinerary planned for this day",
       "itineraryHint": "Tap “✎ Edit” to jot down places to visit.",
       "dayExpensesTitle": "No expenses recorded for this day",
-      "dayExpensesHint": "Tap “+” or scan a receipt to log today's moments.",
+      "dayExpensesHint": "Tap “+” or scan a receipt to log this day's moments.",
       "chartsPreTripHint": "Once your trip begins and expenses are logged, daily trends will appear here.",
       "chartsEmptyTitle": "No expenses yet",
       "chartsEmptyHint": "Add or scan a receipt to see charts"

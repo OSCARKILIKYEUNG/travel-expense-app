@@ -1402,17 +1402,17 @@ function Header({ trip, trips, onSelectTrip, tab }) {
         aria-hidden="true"
         className="jr-cover-stitch pointer-events-none select-none lg:hidden"
       />
-      <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-2 px-3 py-1.5 lg:min-h-16 lg:gap-4 lg:px-6 lg:py-2">
+      <div className="mx-auto flex min-h-12 max-w-6xl items-center justify-between gap-2 px-3 py-1 lg:min-h-16 lg:gap-4 lg:px-6 lg:py-2">
         <button
           type="button"
           onClick={() => go('')}
           className="relative flex min-h-11 min-w-0 shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:order-1 lg:gap-2.5 lg:px-2"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-kraft/85 bg-paper text-route lg:h-9 lg:w-9 lg:border-ink-soft/65 lg:bg-paper-shade">
-            <CompassIcon className="h-[18px] w-[18px] lg:h-5 lg:w-5" />
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-kraft/75 bg-paper text-route lg:h-9 lg:w-9 lg:border-ink-soft/65 lg:bg-paper-shade">
+            <CompassIcon className="h-4 w-4 lg:h-5 lg:w-5" />
           </span>
           <span className="flex min-w-0 items-baseline gap-2 leading-tight">
-            <span className="whitespace-nowrap font-hand text-base font-bold tracking-wide text-paper lg:text-lg lg:text-ink">
+            <span className="whitespace-nowrap font-hand text-sm font-bold tracking-wide text-paper/95 lg:text-lg lg:text-ink">
               {brand}
             </span>
             {showBrandScript && (
@@ -1431,10 +1431,10 @@ function Header({ trip, trips, onSelectTrip, tab }) {
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="flex h-11 min-h-11 min-w-11 max-w-[11rem] sm:max-w-xs items-center gap-1.5 whitespace-nowrap rounded-sm border border-kraft/85 bg-paper px-2.5 py-1.5 text-sm font-bold text-ink shadow-sm transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:border-ink-soft/55 lg:bg-paper-shade lg:px-3.5"
+            className="flex h-11 min-h-11 min-w-11 max-w-[10.5rem] sm:max-w-xs items-center gap-1 whitespace-nowrap rounded-sm border border-paper/35 bg-paper/15 px-2.5 py-1 text-xs font-medium text-paper/95 transition-colors hover:bg-paper/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:border-ink-soft/40 lg:bg-paper-shade/75 lg:px-3 lg:text-ink-soft lg:hover:bg-paper-shade"
           >
             <span className="min-w-0 truncate font-hand">{trip.name}</span>
-            <TriangleDownIcon className="h-3.5 w-3.5 shrink-0 text-kraft-ink lg:text-ink-soft" />
+            <TriangleDownIcon className="h-3 w-3 shrink-0 text-paper/80 lg:text-ink-muted" />
           </button>
 
           {open && (

@@ -285,7 +285,7 @@ describe('calendar note stroke composition', () => {
 });
 
 function focusTitle() {
-  const title = screen.getByLabelText('今日標題');
+  const title = screen.getByLabelText('當日標題');
   act(() => {
     title.focus();
   });

@@ -1063,7 +1063,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     const chartsEl = screen.getByTestId('page-charts');
     expect(i18n.t('notebook.charts.titleScript')).toBe('');
     expect(chartsEl.textContent).toContain('統計圖表');
-    expect(chartsEl.textContent).toContain('今日概覽');
+    expect(chartsEl.textContent).toContain('旅程概覽');
     expect(chartsEl.textContent).not.toContain('Charts');
     expect(chartsEl.textContent).not.toContain('CHARTS');
     expect(chartsEl.textContent).toContain('TWD $1,500');
@@ -1075,7 +1075,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     unmount();
   });
 
-  it('A8 round 3: renders 「今日概覽」/"Today" summary label, singular "1 item" in en for a 1-expense category, and places assignee at bottom of left column on lg', async () => {
+  it('A8 round 3: renders 「旅程概覽」/"Trip overview" summary label, singular "1 item" in en for a 1-expense category, and places assignee at bottom of left column on lg', async () => {
     const trip = {
       name: 'Round 3 Trip',
       accountingCurrency: 'HKD',
@@ -1138,7 +1138,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     );
     const pageZh = screen.getByTestId('page-charts');
     const todaySecZh = pageZh.querySelector('[data-section="today"]');
-    expect(todaySecZh.textContent).toContain('今日概覽');
+    expect(todaySecZh.textContent).toContain('旅程概覽');
     expect(todaySecZh.textContent).toContain('今日已花費');
     expect(screen.getByTestId('chart-cat-住宿').textContent).toContain('住宿 · 1 筆');
     expect(screen.getByTestId('chart-cat-飲食').textContent).toContain('飲食 · 2 筆');
@@ -1165,7 +1165,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     );
     const pageEn = screen.getByTestId('page-charts');
     const todaySecEn = pageEn.querySelector('[data-section="today"]');
-    expect(todaySecEn.textContent).toContain('Today');
+    expect(todaySecEn.textContent).toContain('Trip overview');
     expect(todaySecEn.textContent).toContain('Spent today');
     expect(screen.getByTestId('chart-cat-住宿').textContent).toContain('Stay · 1 item');
     expect(screen.getByTestId('chart-cat-住宿').textContent).not.toContain('1 items');
