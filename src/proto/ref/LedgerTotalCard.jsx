@@ -32,9 +32,9 @@ function BudgetBlock({ budget, filtered, t }) {
   return (
     <div
       data-testid="ledger-budget"
-      className="mt-2 min-w-0 border-t border-dashed border-ink-soft/30 pt-1.5"
+      className="mt-1.5 min-w-0 border-t border-dashed border-ink-soft/30 pt-1"
     >
-      <div className="relative ml-[3.5px] mr-3 h-5">
+      <div className="relative ml-[3.5px] mr-3 h-4">
         {hasFiltered && (
           <span
             aria-label={t('notebook.ledger.filteredBudgetAria', { pct: budget.filteredPct })}
@@ -45,7 +45,7 @@ function BudgetBlock({ budget, filtered, t }) {
           aria-hidden="true"
           focusable="false"
           fill="none"
-          className="block h-5 w-full overflow-visible"
+          className="block h-4 w-full overflow-visible"
         >
           {barPct > 0 && (
             <line
@@ -178,9 +178,9 @@ export default function LedgerTotalCard({
       data-testid="ledger-total-card"
       data-variant="a"
       aria-label={ariaLabel}
-      className="jr-taped-card jr-stuck-slip jr-grid relative min-w-0 px-3.5 pb-2.5 pt-2.5"
+      className="jr-taped-card jr-stuck-slip jr-grid relative min-w-0 px-3.5 py-2"
     >
-      <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2">
+      <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
         <WashiLabel tilt={-1}>
           {filtered ? t('notebook.ledger.totalHeaderFiltered') : t('notebook.ledger.totalHeader')}
         </WashiLabel>
@@ -190,7 +190,7 @@ export default function LedgerTotalCard({
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <div
           data-testid="ledger-total-amount"
-          className="font-money story-critical max-w-full truncate whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink lg:text-hero-sm"
+          className="font-money story-critical max-w-full truncate whitespace-nowrap font-display text-[28px] font-bold leading-none tracking-tight tabular-nums text-ink lg:text-hero-sm"
         >
           {amountLabel}
         </div>
@@ -205,7 +205,7 @@ export default function LedgerTotalCard({
       {showOriginal && (
         <p
           data-testid="ledger-original-total"
-          className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-display text-xs tabular-nums"
+          className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 font-display text-xs tabular-nums sm:text-sm"
         >
           <span className="meta-quiet whitespace-nowrap font-medium text-ink-muted">
             {t('notebook.home.costDetailForeign')}

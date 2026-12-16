@@ -428,22 +428,41 @@ describe('Home A5 right-page redesign', () => {
     expect(enOpenHtml).not.toContain('KRW 原幣');
     await i18n.changeLanguage('zh-TW');
 
-    // Before/after trip: today-line shows short counter.label
-    const beforeHtml = renderToStaticMarkup(
+    // Before/after trip: countdown/completion moved out of HomeCostCard footer into Home trip info card
+    const beforeCostHtml = renderToStaticMarkup(
       createElement(HomeCostCard, {
         trip: refTrip,
         today: '2026-10-15',
       }),
     );
-    expect(beforeHtml).toContain('>倒數 3 日</div>');
+    expect(beforeCostHtml).not.toContain('data-testid="today-line"');
 
-    const afterHtml = renderToStaticMarkup(
-      createElement(HomeCostCard, {
+    const beforeHomeHtml = renderToStaticMarkup(
+      createElement(Home, {
         trip: refTrip,
-        today: '2026-10-30',
+        today: '2026-10-15',
+        month: '2026-10',
+        setMonth: () => {},
+        onOpenDay: () => {},
+        onScan: () => {},
+        onAdd: () => {},
       }),
     );
-    expect(afterHtml).toContain('>旅程完成，共 10 日</div>');
+    expect(beforeHomeHtml).toContain('data-testid="trip-countdown"');
+    expect(beforeHomeHtml).toContain('>倒數 3 日</span>');
+
+    const afterHomeHtml = renderToStaticMarkup(
+      createElement(Home, {
+        trip: refTrip,
+        today: '2026-10-30',
+        month: '2026-10',
+        setMonth: () => {},
+        onOpenDay: () => {},
+        onScan: () => {},
+        onAdd: () => {},
+      }),
+    );
+    expect(afterHomeHtml).toContain('>旅程完成，共 10 日</span>');
   });
 
   it('A5f (d): omits 明細 toggle when trip currency is HKD or original amount is zero', async () => {
