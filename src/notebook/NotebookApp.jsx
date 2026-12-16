@@ -1402,7 +1402,7 @@ function Header({ trip, trips, onSelectTrip, tab }) {
         aria-hidden="true"
         className="jr-cover-stitch pointer-events-none select-none lg:hidden"
       />
-      <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-2 px-3 py-1.5 lg:min-h-16 lg:gap-4 lg:px-6 lg:py-2">
+      <div className="mx-auto flex min-h-12 max-w-6xl items-center justify-between gap-2 px-3 py-1 lg:min-h-16 lg:gap-4 lg:px-6 lg:py-2">
         <button
           type="button"
           onClick={() => go('')}
@@ -1431,10 +1431,10 @@ function Header({ trip, trips, onSelectTrip, tab }) {
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="flex h-11 min-h-11 min-w-11 max-w-[11rem] sm:max-w-xs items-center gap-1.5 whitespace-nowrap rounded-sm border border-kraft/85 bg-paper px-2.5 py-1.5 text-sm font-bold text-ink shadow-sm transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:border-ink-soft/55 lg:bg-paper-shade lg:px-3.5"
+            className="flex h-11 min-h-11 min-w-11 max-w-[10.5rem] sm:max-w-xs items-center gap-1 whitespace-nowrap rounded-sm border border-kraft/60 bg-paper-shade/90 px-2.5 py-1 text-xs font-medium text-ink-soft transition-colors hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal lg:border-ink-soft/45 lg:bg-paper-shade lg:px-3"
           >
-            <span className="min-w-0 truncate font-hand">{trip.name}</span>
-            <TriangleDownIcon className="h-3.5 w-3.5 shrink-0 text-kraft-ink lg:text-ink-soft" />
+            <span className="min-w-0 truncate font-display">{trip.name}</span>
+            <TriangleDownIcon className="h-3 w-3 shrink-0 text-ink-soft" />
           </button>
 
           {open && (
