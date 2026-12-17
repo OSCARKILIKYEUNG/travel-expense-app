@@ -620,15 +620,15 @@
 .jr-btn-navy {
   background-color: rgb(var(--c-tape-navy));
   color: rgb(var(--c-paper));
-  border: 1px solid rgb(var(--c-ink-soft));
-  box-shadow: 2px 2px 0 rgb(var(--c-ink-soft));
+  border: 1px solid rgb(var(--c-route));
+  box-shadow: 1px 1px 0 rgb(var(--c-ink-soft) / 0.45);
 }
 
 .jr-btn-paper {
   background-color: rgb(var(--c-paper));
   color: rgb(var(--c-ink));
-  border: 1px solid rgb(var(--c-ink-soft));
-  box-shadow: 2px 2px 0 rgb(var(--c-ink-soft));
+  border: 1px solid rgb(var(--c-ink-soft) / 0.55);
+  box-shadow: 1px 1px 0 rgb(var(--c-ink-soft) / 0.3);
 }
 
 /* ==========================================================================
@@ -649,16 +649,16 @@
 .btn-primary-shell,
 .jr-btn-navy,
 .jr-btn-paper {
-  min-height: 50px;
-  padding: 10px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  border-radius: 2px;
+  letter-spacing: 0.03em;
+  border-radius: 3px;
   transition: transform 80ms ease, box-shadow 80ms ease, filter 80ms ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1094,23 +1094,21 @@
 
 /* r5.1 Oscar: primary actions breathing room vs 今日手札 / 行程 calendar / 今日待辦 */
 .primary-actions-block {
-  margin-top: 20px;
-  margin-bottom: 28px;
-  padding: 18px 0 20px;
-  border-top: 1px dashed rgb(var(--c-ink-soft) / 0.32);
-  border-bottom: 1px dashed rgb(var(--c-ink-soft) / 0.28);
+  margin-top: 4px;
+  margin-bottom: 4px;
+  padding: 2px 0;
   box-sizing: border-box;
 }
 
 .primary-actions-follow {
-  margin-top: 28px;
+  margin-top: 8px;
 }
 
 @media (min-width: 1024px) {
   .primary-actions-block--desk {
-    margin-top: 14px;
-    margin-bottom: 8px;
-    padding: 16px 0 12px;
+    margin-top: 10px;
+    margin-bottom: 6px;
+    padding: 6px 0;
     border-bottom: none;
   }
 
@@ -2148,7 +2146,7 @@
 /* mobile-home-ledger-ux: append-only */
 @media (max-width: 1023px) {
   .jr-home-map svg {
-    max-height: 72px;
+    max-height: 48px;
   }
 }
 
@@ -2304,3 +2302,63 @@
   }
 }
 /* /mobile-login-usable-viewport */
+
+/* ==========================================================================
+   Information Hierarchy Redesign (2026-12-17)
+   Warm-white reading panels, clear amount/title/section hierarchy, quiet stamp/strip
+   ========================================================================== */
+
+.jr-read-panel {
+  background-color: rgb(var(--c-cream-soft));
+  background-image: none;
+  border: 1px solid rgb(var(--c-ink-soft) / 0.28);
+  border-radius: 3px;
+}
+
+.jr-amount-hero {
+  font-family: Huninn, "Noto Sans TC", sans-serif;
+  font-size: var(--fs-amount-hero, 28px);
+  line-height: var(--lh-amount-hero, 1.1);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.02em;
+  color: rgb(var(--c-ink));
+}
+
+.jr-page-title {
+  font-family: "Iansui UI", Huninn, "Noto Sans TC", sans-serif;
+  font-size: var(--fs-page-title, 24px);
+  line-height: var(--lh-page-title, 1.2);
+  font-weight: 700;
+  color: rgb(var(--c-ink));
+}
+
+.jr-section-title {
+  font-family: "Iansui UI", Huninn, "Noto Sans TC", sans-serif;
+  font-size: var(--fs-section-title, 18px);
+  line-height: var(--lh-section-title, 1.3);
+  font-weight: 700;
+  color: rgb(var(--c-ink));
+}
+
+.jr-meta-line {
+  font-size: var(--fs-sm, 14px);
+  line-height: var(--lh-sm, 20px);
+  color: rgb(var(--c-ink-muted));
+}
+
+.jr-stamp-quiet {
+  opacity: 0.78;
+  border-color: rgb(var(--c-stamp) / 0.35);
+  background-color: rgb(var(--c-paper) / 0.78);
+  color: rgb(var(--c-stamp) / 0.68);
+}
+
+.jr-strip-quiet {
+  border-color: rgb(var(--c-ink-soft) / 0.28);
+  background-color: rgb(var(--c-paper-shade) / 0.55);
+  color: rgb(var(--c-ink-muted));
+  font-weight: 400;
+}
+

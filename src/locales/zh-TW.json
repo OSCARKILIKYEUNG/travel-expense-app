@@ -703,7 +703,7 @@
     "charts": {
       "title": "統計圖表",
       "titleScript": "",
-      "todayTitle": "今日概覽",
+      "todayTitle": "旅程概覽",
       "undated": "無日期",
       "spentToday": "今日已花費",
       "tripDailyAvg": "旅程日均",
@@ -904,7 +904,7 @@
     },
     "dayView": {
       "noTitle": "尚無標題",
-      "noJournal": "尚無隨筆",
+      "noJournal": "點此記下這天的旅途點滴",
       "outsideNoExpenses": "旅程外 · 這天尚無消費"
     },
     "day": {
@@ -918,16 +918,16 @@
       "tabExpenses": "當日消費",
       "swipeLeftHint": "左滑看消費",
       "swipeRightHint": "右滑回行程",
-      "mainItinerary": "今日主行程",
+      "mainItinerary": "當日主行程",
       "editBtn": "✎編輯",
-      "stopsSummary": "今日行程 · {{count}} 站",
+      "stopsSummary": "當日行程 · {{count}} 站",
       "calendarNoteValue": "月曆小字：{{note}}",
-      "journalTitle": "今日隨筆",
+      "journalTitle": "當日隨筆",
       "scanReceipt": "掃描收據",
       "addEntry": "記一筆",
       "outsideTripBanner": "旅程外 · 此日不計入旅程消費",
       "backToTrip": "回到旅程",
-      "titleLabel": "今日標題",
+      "titleLabel": "當日標題",
       "done": "完成",
       "titlePlaceholder": "例如：富士山一日遊",
       "stickerLabel": "貼紙",
@@ -972,7 +972,7 @@
       "itineraryTitle": "這天尚未安排行程",
       "itineraryHint": "點選「✎ 編輯」寫下你想去的景點與小店。",
       "dayExpensesTitle": "這天還沒有消費記錄",
-      "dayExpensesHint": "點選上方「＋」或掃描收據，記下今天的旅途點滴。",
+      "dayExpensesHint": "點選上方「＋」或掃描收據，記下這天的旅途點滴。",
       "chartsPreTripHint": "出發後記下第一筆花費，這裡就會呈現每日花費趨勢。",
       "chartsEmptyTitle": "還未有消費記錄",
       "chartsEmptyHint": "記一筆或掃描收據後，這裡會出現圖表"

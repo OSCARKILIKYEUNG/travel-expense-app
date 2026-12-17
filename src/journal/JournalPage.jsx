@@ -135,9 +135,9 @@ export default function JournalPage({
         </div>
 
         {/* Page header: dateLine (font-hand, ink-soft, 14px) + thin ink-soft rule */}
-        <div className="jr-page-date relative z-10 pl-5 pr-9 pt-2.5 lg:px-4 lg:pt-3">
-          <div className="flex items-baseline justify-between gap-2 border-b border-ink-soft/40 pb-1.5">
-            <p className="min-w-0 truncate font-hand text-sm text-ink-soft">
+        <div className="jr-page-date relative z-10 pl-5 pr-9 pt-1.5 lg:px-4 lg:pt-3">
+          <div className="flex items-baseline justify-between gap-2 border-b border-ink-soft/35 pb-1 lg:pb-1.5">
+            <p className="min-w-0 truncate font-hand text-xs text-ink-muted lg:text-sm lg:text-ink-soft">
               {dateLine}
             </p>
           </div>

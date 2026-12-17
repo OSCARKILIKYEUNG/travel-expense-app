@@ -285,11 +285,11 @@ export default function Ledger({
   return (
     <div
       data-testid="ledger"
-      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-3 px-4 pb-6 pt-3.5 lg:mx-auto lg:max-w-6xl lg:overflow-visible"
+      className="w-full max-w-full min-w-0 overflow-x-hidden space-y-2 px-4 pb-6 pt-2 lg:mx-auto lg:max-w-6xl lg:space-y-3 lg:overflow-visible lg:pt-3.5"
     >
-      <div className="min-w-0 space-y-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:space-y-0">
+      <div className="min-w-0 space-y-2 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:space-y-0">
         {/* Left column at lg: sticky rail with header, total card, undated hint, scan/add, search/filter, and person chips */}
-        <aside className="min-w-0 space-y-3 lg:col-span-5 lg:col-start-1 lg:row-start-1 lg:sticky lg:top-20 lg:self-start">
+        <aside className="min-w-0 space-y-2 lg:col-span-5 lg:col-start-1 lg:row-start-1 lg:sticky lg:top-20 lg:self-start lg:space-y-3">
           <div className="relative flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0">
               {showLedgerTitleScript && (
@@ -297,7 +297,7 @@ export default function Ledger({
                   {ledgerTitleScript}
                 </p>
               )}
-              <h1 className="story-critical whitespace-nowrap font-hand text-2xl font-bold tracking-wider text-ink">
+              <h1 className="jr-page-title story-critical whitespace-nowrap font-hand text-page-title font-bold tracking-wide text-ink">
                 {ledgerTitle}
               </h1>
             </div>
@@ -319,9 +319,9 @@ export default function Ledger({
                     },
                   })
                 }
-                className="btn-secondary-shell jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 font-hand text-xs font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                className="btn-secondary-shell jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-route/45 bg-paper px-2.5 py-1 font-hand text-xs font-semibold text-route transition-colors hover:bg-route-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
               >
-                <RepayIcon className="h-4 w-4 shrink-0 text-route" />
+                <RepayIcon className="h-3.5 w-3.5 shrink-0 text-route" />
                 <span>{t('notebook.settle.recordRepayment')}</span>
               </button>
             )}
@@ -365,31 +365,30 @@ export default function Ledger({
             </div>
           )}
 
-          {/* Quick scan / manual add actions (matching Home) */}
-          <div className="grid min-w-0 grid-cols-2 gap-3">
+          {/* Quick scan / manual add actions (compact 44px height so list starts earlier) */}
+          <div className="grid min-w-0 grid-cols-2 gap-2.5">
             <button
               type="button"
               data-testid="ledger-scan"
               onClick={onScan}
-              className="btn-primary-shell jr-btn-navy inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              className="btn-primary-shell jr-btn-navy inline-flex min-h-[44px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-bold tracking-wide transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
-              <CameraIcon className="h-5 w-5 shrink-0 text-paper" />
+              <CameraIcon className="h-4 w-4 shrink-0 text-paper" />
               <span className="truncate font-hand">{t('notebook.home.scanReceipt')}</span>
             </button>
             <button
               type="button"
               data-testid="ledger-add"
               onClick={onAdd}
-              className="btn-primary-shell jr-btn-paper inline-flex min-h-[50px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2.5 text-sm font-bold tracking-wider transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              className="btn-primary-shell jr-btn-paper inline-flex min-h-[44px] min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-bold tracking-wide transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
-              <PencilIcon className="h-5 w-5 shrink-0 text-route" />
+              <PencilIcon className="h-4 w-4 shrink-0 text-route" />
               <span className="truncate font-hand">{t('notebook.home.addEntry')}</span>
             </button>
           </div>
 
-          {/* Search input + 篩選 button + Payer segmented control (quieter than primary).
-              On phones the block starts collapsed; desktop keeps it in the sticky rail. */}
-          <div className="filter-bar-quiet jr-taped-card min-w-0 space-y-2 bg-paper-shade/60 p-2.5">
+          {/* Search input + 篩選 button + Payer segmented control (compressed outer shell) */}
+          <div className="filter-bar-quiet jr-taped-card min-w-0 space-y-1.5 bg-paper-shade/55 px-2.5 py-1.5">
             {isMobileTools && (
               <button
                 ref={toolsBtnRef}
@@ -536,16 +535,16 @@ export default function Ledger({
           ) : (
             <>
           {displayGroups.map((g) => (
-            <section key={g.key} data-testid={`ledger-group-${g.key}`} className="min-w-0 scroll-mt-20 space-y-2.5">
-              <div className="flex min-w-0 items-center gap-2.5 pt-0.5">
+            <section key={g.key} data-testid={`ledger-group-${g.key}`} className="min-w-0 scroll-mt-20 space-y-2">
+              <div className="flex min-w-0 items-center justify-between gap-2 rounded-sm border border-ink-soft/20 bg-paper-shade/55 px-2 py-0.5">
                 {g.iso ? (
                   <button
                     type="button"
                     data-notched-tab="date"
                     onClick={() => onOpenDay(g.iso)}
-                    className="inline-flex min-h-11 min-w-11 max-w-full items-center whitespace-nowrap py-1.5 text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                    className="inline-flex min-h-11 min-w-11 max-w-full items-center whitespace-nowrap py-1 text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
                   >
-                    <WashiLabel tilt={-1} className="truncate px-3 py-1">
+                    <WashiLabel tilt={-1} className="truncate px-2.5 py-0.5">
                       {fmtDate(g.iso)}
                     </WashiLabel>
                   </button>
@@ -555,15 +554,15 @@ export default function Ledger({
                     id="ledger-undated-label"
                     data-notched-tab="undated"
                     tabIndex={-1}
-                    className="inline-flex min-h-11 max-w-full items-center whitespace-nowrap py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                    className="inline-flex min-h-11 max-w-full items-center whitespace-nowrap py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-route"
                   >
-                    <span className="truncate rounded-sm border border-stamp bg-paper px-3 py-1 font-hand text-xs font-bold tracking-wider text-stamp">
+                    <span className="truncate rounded-sm border border-stamp bg-paper px-2.5 py-0.5 font-hand text-xs font-bold tracking-wider text-stamp">
                       {t('notebook.ledger.undated')}
                     </span>
                   </span>
                 )}
-                <span className="h-0 min-w-2 flex-1 border-t border-dashed border-ink-soft/40" />
-                <span className="font-money story-critical shrink-0 whitespace-nowrap rounded-sm border border-ink-soft/30 bg-paper-shade/85 px-2 py-0.5 font-display text-xs font-bold tabular-nums text-ink">
+                <span className="h-0 min-w-2 flex-1 border-t border-dashed border-ink-soft/35" />
+                <span className="font-money shrink-0 whitespace-nowrap font-display text-xs font-semibold tabular-nums text-ink-soft">
                   {fmtHKD(g.total)}
                 </span>
               </div>

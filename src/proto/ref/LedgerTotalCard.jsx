@@ -135,8 +135,8 @@ function BudgetBlock({ budget, filtered, t }) {
         </span>
         <span
           data-testid="ledger-budget-remaining"
-          className={`font-money story-critical min-w-0 truncate whitespace-nowrap font-bold tabular-nums ${
-            rem.over ? 'text-stamp' : 'text-ink'
+          className={`font-money min-w-0 truncate whitespace-nowrap tabular-nums ${
+            rem.over ? 'font-bold text-stamp' : 'font-medium text-ink-muted'
           }`}
         >
           {rightText}
@@ -178,9 +178,9 @@ export default function LedgerTotalCard({
       data-testid="ledger-total-card"
       data-variant="a"
       aria-label={ariaLabel}
-      className="jr-taped-card jr-stuck-slip jr-grid relative min-w-0 px-3.5 pb-2.5 pt-2.5"
+      className="jr-taped-card jr-stuck-slip jr-grid relative min-w-0 px-3.5 pb-2 pt-2"
     >
-      <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2">
+      <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
         <WashiLabel tilt={-1}>
           {filtered ? t('notebook.ledger.totalHeaderFiltered') : t('notebook.ledger.totalHeader')}
         </WashiLabel>
@@ -190,7 +190,7 @@ export default function LedgerTotalCard({
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <div
           data-testid="ledger-total-amount"
-          className="font-money story-critical max-w-full truncate whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink lg:text-hero-sm"
+          className="jr-amount-hero font-money story-critical max-w-full truncate whitespace-nowrap font-display text-amount-hero font-bold leading-none tracking-tight tabular-nums text-ink"
         >
           {amountLabel}
         </div>
@@ -210,7 +210,7 @@ export default function LedgerTotalCard({
           <span className="meta-quiet whitespace-nowrap font-medium text-ink-muted">
             {t('notebook.home.costDetailForeign')}
           </span>
-          <span className="font-money story-critical whitespace-nowrap font-bold text-ink">
+          <span className="font-money whitespace-nowrap font-medium text-ink-soft">
             {originalLabel}
           </span>
         </p>
