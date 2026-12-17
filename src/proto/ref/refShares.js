@@ -259,9 +259,41 @@ export function isExpenseSettled(expenseId, debtor, creditor, settlements) {
 }
 
 /**
- * Per-expense amounts `debtor` owes `creditor`: expenses whose resolved payer is
- * the creditor and whose rounded share for the debtor is at least 1 HKD.
- * Expenses without a stable id are skipped. `settled` is derived from settlements.
+ * HKD `debtor` owes `creditor` on one 共付 expense.
+ * Net is that person's paidCredits minus personOwed. A zero-net expense
+ * (共同 + 共付) yields 0. A negative debtor net is split across creditors
+ * in proportion to each creditor's positive net, then rounded.
+ * @returns {number}
+ */
+function jointShareAmount(expense, people, exchangeRates, debtorName, creditorName) {
+  const participants = settlementParticipants(people);
+  const credits = paidCredits(expense, participants);
+  const owed = personOwed(expense, people, exchangeRates);
+  const paidBy = new Map();
+  for (const credit of credits) {
+    paidBy.set(credit.person, (paidBy.get(credit.person) || 0) + credit.amount);
+  }
+  const netOf = (name) => (paidBy.get(name) || 0) - (Number(owed[name]) || 0);
+  let positive = 0;
+  for (const person of participants) {
+    const net = netOf(person);
+    if (net > 0) positive += net;
+  }
+  const debtorNet = netOf(debtorName);
+  const creditorNet = netOf(creditorName);
+  if (!(debtorNet < 0) || !(creditorNet > 0) || !(positive > 0)) return 0;
+  return Math.round((-debtorNet * creditorNet) / positive);
+}
+
+/**
+ * Per-expense amounts `debtor` owes `creditor`.
+ * Single payer, including blank / 共同 / unknown fallback: kept only when
+ * resolvePayer is the creditor. The amount is the debtor's rounded owed share,
+ * and `payer` is the creditor's name.
+ * Joint payer (共付): amount is `jointShareAmount`. `payer` is JOINT_PAYER
+ * so the picker reads 共付, not a person. Net-zero expenses produce no row.
+ * Expenses without a stable id, or whose rounded amount is under 1 HKD, are skipped.
+ * `settled` matches settlements by expenseId + from + to.
  * @returns {Array<{
  *   expenseId: string,
  *   expense: object,
@@ -291,9 +323,17 @@ export function expenseSharesBetween(
   for (const expense of expenses || []) {
     const expenseId = stableExpenseId(expense);
     if (!expenseId) continue;
-    if (resolvePayer(expense, people) !== creditorName) continue;
-    const owed = personOwed(expense, people, exchangeRates);
-    const amountHKD = Math.round(Number(owed[debtorName]) || 0);
+    const joint = isJointPayer(expense?.payer);
+    let amountHKD = 0;
+    let payerLabel = creditorName;
+    if (joint) {
+      amountHKD = jointShareAmount(expense, people, exchangeRates, debtorName, creditorName);
+      payerLabel = JOINT_PAYER;
+    } else {
+      if (resolvePayer(expense, people) !== creditorName) continue;
+      const owed = personOwed(expense, people, exchangeRates);
+      amountHKD = Math.round(Number(owed[debtorName]) || 0);
+    }
     if (!(amountHKD > 0)) continue;
     const match = isExpenseSettled(expenseId, debtorName, creditorName, settlements);
     const row = {
@@ -301,7 +341,7 @@ export function expenseSharesBetween(
       expense,
       title: String(expense?.store ?? expense?.title ?? '').trim(),
       dateKey: expenseShareDateKey(expense),
-      payer: creditorName,
+      payer: payerLabel,
       debtor: debtorName,
       creditor: creditorName,
       amountHKD,

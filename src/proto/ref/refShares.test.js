@@ -443,5 +443,156 @@ describe('expenseSharesBetween', () => {
     expect(isExpenseSettled('big', 'A', 'B', [])).toBeNull();
     expect(expenseSharesBetween(expenses, people, null, 'A', 'B', [])[0].settled).toBe(false);
   });
+
+  it('omits 共同 + 共付 in both directions because every participant nets to zero', () => {
+    const pair = ['共同', 'Oscar', 'Barbie'];
+    const expenses = [{
+      id: 'even',
+      store: '晚餐',
+      date: '2026-10-21',
+      hkdAmount: 100,
+      payer: '共付',
+      assignedTo: '共同',
+    }];
+    expect(expenseSharesBetween(expenses, pair, null, 'Oscar', 'Barbie', [])).toEqual([]);
+    expect(expenseSharesBetween(expenses, pair, null, 'Barbie', 'Oscar', [])).toEqual([]);
+  });
+
+  it('lists half of a personal 共付 expense as owed to the other member', () => {
+    const pair = ['共同', 'Oscar', 'Barbie'];
+    const expenses = [{
+      id: 'lunch',
+      store: '午餐',
+      date: '2026-10-21',
+      hkdAmount: 100,
+      payer: '共付',
+      assignedTo: 'Oscar',
+    }];
+    const [row] = expenseSharesBetween(expenses, pair, null, 'Oscar', 'Barbie', []);
+    expect(row).toMatchObject({
+      expenseId: 'lunch',
+      title: '午餐',
+      dateKey: '2026-10-21',
+      payer: JOINT_PAYER,
+      debtor: 'Oscar',
+      creditor: 'Barbie',
+      amountHKD: 50,
+      settled: false,
+    });
+    expect(row.settlementId).toBeUndefined();
+    expect(expenseSharesBetween(expenses, pair, null, 'Barbie', 'Oscar', [])).toEqual([]);
+  });
+
+  it('marks that 共付 row settled only when expenseId, from, and to match', () => {
+    const pair = ['共同', 'Oscar', 'Barbie'];
+    const expenses = [{
+      id: 'lunch',
+      store: '午餐',
+      hkdAmount: 100,
+      payer: ' 共付 ',
+      assignedTo: 'Oscar',
+    }];
+    const settlement = {
+      id: 'stl-lunch',
+      expenseId: 'lunch',
+      from: 'Oscar',
+      to: 'Barbie',
+      hkdAmount: 50,
+    };
+    const wrongWay = { id: 'stl-flip', expenseId: 'lunch', from: 'Barbie', to: 'Oscar', hkdAmount: 50 };
+    const [settled] = expenseSharesBetween(expenses, pair, null, 'Oscar', 'Barbie', [settlement]);
+    expect(settled.settled).toBe(true);
+    expect(settled.settlementId).toBe('stl-lunch');
+    expect(settled.payer).toBe(JOINT_PAYER);
+    expect(settled.amountHKD).toBe(50);
+    expect(isExpenseSettled('lunch', 'Oscar', 'Barbie', [settlement])?.id).toBe('stl-lunch');
+    expect(expenseSharesBetween(expenses, pair, null, 'Oscar', 'Barbie', [wrongWay])[0].settled).toBe(false);
+    expect(expenseSharesBetween(expenses, pair, null, 'Barbie', 'Oscar', [settlement])).toEqual([]);
+  });
+
+  it('splits a personal 共付 expense of 90 across the other two participants', () => {
+    const trio = ['共同', 'A', 'B', 'C'];
+    const expenses = [{ id: 'ticket', store: '門票', hkdAmount: 90, payer: '共付', assignedTo: 'A' }];
+    expect(expenseSharesBetween(expenses, trio, null, 'A', 'B', [])[0]).toMatchObject({
+      expenseId: 'ticket',
+      payer: JOINT_PAYER,
+      debtor: 'A',
+      creditor: 'B',
+      amountHKD: 30,
+    });
+    expect(expenseSharesBetween(expenses, trio, null, 'A', 'C', [])[0]).toMatchObject({
+      payer: JOINT_PAYER,
+      debtor: 'A',
+      creditor: 'C',
+      amountHKD: 30,
+    });
+    expect(expenseSharesBetween(expenses, trio, null, 'B', 'A', [])).toEqual([]);
+    expect(expenseSharesBetween(expenses, trio, null, 'B', 'C', [])).toEqual([]);
+    expect(expenseSharesBetween(expenses, trio, null, 'C', 'A', [])).toEqual([]);
+  });
+
+  it('uses each creditor surplus as the share of a 共付 item-level debt', () => {
+    const pair = ['共同', 'A', 'B'];
+    const twoPerson = [{
+      id: 'lines',
+      hkdAmount: 90,
+      assignedTo: '共同',
+      payer: '共付',
+      items: [{ price: 30, assignedTo: 'B' }, { price: 60 }],
+    }];
+    expect(expenseSharesBetween(twoPerson, pair, null, 'B', 'A', [])[0]).toMatchObject({
+      expenseId: 'lines',
+      payer: JOINT_PAYER,
+      debtor: 'B',
+      creditor: 'A',
+      amountHKD: 15,
+    });
+    expect(expenseSharesBetween(twoPerson, pair, null, 'A', 'B', [])).toEqual([]);
+
+    const trio = ['共同', 'A', 'B', 'C'];
+    const mixed = [{
+      id: 'mix',
+      hkdAmount: 90,
+      assignedTo: '共同',
+      payer: '共付',
+      items: [{ price: 30, assignedTo: 'B' }, { price: 60 }],
+    }];
+    expect(expenseSharesBetween(mixed, trio, null, 'B', 'A', [])[0].amountHKD).toBe(10);
+    expect(expenseSharesBetween(mixed, trio, null, 'B', 'C', [])[0].amountHKD).toBe(10);
+    expect(expenseSharesBetween(mixed, trio, null, 'A', 'B', [])).toEqual([]);
+    expect(expenseSharesBetween(mixed, trio, null, 'A', 'C', [])).toEqual([]);
+
+    const uneven = [{
+      id: 'uneven',
+      hkdAmount: 120,
+      assignedTo: '共同',
+      payer: '共付',
+      items: [{ price: 90, assignedTo: 'A' }, { price: 30, assignedTo: 'B' }],
+    }];
+    expect(expenseSharesBetween(uneven, trio, null, 'A', 'B', [])[0].amountHKD).toBe(10);
+    expect(expenseSharesBetween(uneven, trio, null, 'A', 'C', [])[0].amountHKD).toBe(40);
+    expect(expenseSharesBetween(uneven, trio, null, 'B', 'C', [])).toEqual([]);
+  });
+
+  it('keeps single-payer and blank or 共同 payer fallback amounts and labels', () => {
+    const expenses = [
+      { id: 'paid-by-b', store: '拉麵', hkdAmount: 200, assignedTo: '共同', payer: 'B' },
+      { id: 'blank', store: '自己', hkdAmount: 80, assignedTo: 'A', payer: '' },
+      { id: 'shared-label', store: '咖啡', hkdAmount: 40, assignedTo: 'B', payer: '共同' },
+      { id: 'joint-even', store: '均分', hkdAmount: 100, assignedTo: '共同', payer: '共付' },
+      { id: 'unknown', store: '未知', hkdAmount: 30, assignedTo: 'B', payer: 'Ghost' },
+    ];
+    expect(expenseSharesBetween(expenses, people, null, 'A', 'B', []).map((row) => (
+      [row.expenseId, row.amountHKD, row.payer]
+    ))).toEqual([
+      ['paid-by-b', 100, 'B'],
+    ]);
+    expect(expenseSharesBetween(expenses, people, null, 'B', 'A', []).map((row) => (
+      [row.expenseId, row.amountHKD, row.payer]
+    ))).toEqual([
+      ['shared-label', 40, 'A'],
+      ['unknown', 30, 'A'],
+    ]);
+  });
 });
 

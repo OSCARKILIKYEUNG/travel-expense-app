@@ -34,11 +34,11 @@ if (typeof globalThis.PointerEvent === 'undefined') {
   globalThis.PointerEvent = FakePointerEvent;
 }
 
-const css = readFileSync(resolve(process.cwd(), 'src/theme/journal.css'), 'utf8').replace(/\r\n/g, '\n');
+const css = readFileSync(resolve(process.cwd(), 'src/theme/journal.css'), 'utf8');
 const viewSrc = readFileSync(
   resolve(process.cwd(), 'src/components/auth/MagazineCoverView.jsx'),
   'utf8',
-).replace(/\r\n/g, '\n');
+);
 
 const MARK = 'mobile-login-usable-viewport';
 const STAGE_PAD_PX = 12;
