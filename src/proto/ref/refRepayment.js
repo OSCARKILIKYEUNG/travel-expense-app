@@ -42,6 +42,7 @@ export function resolveTripRefRate(trip, fallback = 0.0526) {
  *   currency?: string,
  *   date?: string,
  *   note?: string,
+ *   expenseId?: string | number,
  * }} [form]
  * @param {{
  *   accountingCurrency?: string,
@@ -80,6 +81,10 @@ export function buildSettlementRow(
   };
   if (form?.id) {
     row.id = form.id;
+  }
+  const linkedExpenseId = form?.expenseId == null ? '' : String(form.expenseId).trim();
+  if (linkedExpenseId) {
+    row.expenseId = linkedExpenseId;
   }
   return row;
 }

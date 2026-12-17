@@ -701,7 +701,18 @@
       "droppedRepayments": " ({{count}} repayment(s) removed)",
       "from": "From",
       "to": "To",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "settleOneExpense": "Settle one expense",
+      "expensePickerTitle": "Choose one expense",
+      "expensePickerSubtitle": "{{from}} → {{to}}",
+      "owesDirection": "{{from}} owes {{to}}",
+      "markExpensePaid": "Mark paid off",
+      "expensePaidStamp": "Paid off",
+      "expensePickerEmpty": "No individual expense to settle between these two",
+      "paidOffNote": "Paid off: {{name}} ({{date}})",
+      "paidOffNoteUndated": "Paid off: {{name}}",
+      "expenseShareMeta": "{{date}} · paid by {{payer}}",
+      "expenseShareMetaNoDate": "Paid by {{payer}}"
     },
     "charts": {
       "title": "Charts",

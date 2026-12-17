@@ -115,6 +115,175 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     expect(screen.getByText(/A 應還 B HKD \$300/)).toBeTruthy();
   });
 
+  it('Charts: 選擇單筆付清 opens the picker and settling a row calls add with expenseId and the share', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const trip = createTwoPersonTrip({
+      expenses: [
+        {
+          id: 'sushi',
+          date: '2026-10-21',
+          store: '壽司晚餐',
+          category: '飲食',
+          assignedTo: 'A',
+          payer: 'B',
+          payment: 'card',
+          currency: 'HKD',
+          originalAmount: 772,
+          hkdAmount: 772,
+          items: [],
+        },
+        {
+          id: 'tea',
+          date: '2026-10-20',
+          store: '茶',
+          category: '飲食',
+          assignedTo: 'B',
+          payer: 'A',
+          payment: 'cash',
+          currency: 'HKD',
+          originalAmount: 40,
+          hkdAmount: 40,
+          items: [],
+        },
+        {
+          id: 'coffee',
+          date: '2026-10-19',
+          store: '咖啡',
+          category: '飲食',
+          assignedTo: 'A',
+          payer: 'B',
+          payment: 'card',
+          currency: 'HKD',
+          originalAmount: 50,
+          hkdAmount: 50,
+          items: [],
+        },
+      ],
+      settlements: [
+        {
+          id: 'stl-coffee',
+          tripId: 'trip-repay-test',
+          from: 'A',
+          to: 'B',
+          expenseId: 'coffee',
+          amount: 50,
+          currency: 'HKD',
+          hkdAmount: 50,
+          rate: 1,
+          date: '2026-10-22',
+          note: '已付清：咖啡（10/19）',
+        },
+      ],
+    });
+    const addSpy = vi.fn();
+
+    render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ChartsView, {
+          trip,
+          today: '2026-10-22',
+          settlementActions: { add: addSpy, update: vi.fn(), remove: vi.fn() },
+          onOpenDay: () => {},
+          onOpenLedger: () => {},
+        }),
+      ),
+    );
+
+    const entry = screen.getByTestId('settle-one-expense');
+    expect(entry.textContent).toBe('選擇單筆付清');
+    expect(entry.className).toContain('min-h-11');
+    expect(entry.className).toContain('min-w-11');
+    expect(entry.className).not.toContain('border');
+    expect(screen.queryByTestId('settle-expense-sheet')).toBeNull();
+
+    fireEvent.click(entry);
+    const sheet = screen.getByTestId('settle-expense-sheet');
+    expect(sheet.getAttribute('role')).toBe('dialog');
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+    expect(sheet.textContent).toContain('選擇已付清的一筆');
+    expect(sheet.textContent).toContain('A → B');
+    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('A 應還 B');
+    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('壽司晚餐');
+    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('10/21 · B 付款');
+    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('HKD $772');
+    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('標記已付清');
+    const settledRow = within(sheet).getByTestId('settle-expense-row-coffee');
+    expect(settledRow.textContent).toContain('已付清');
+    expect(settledRow.disabled).toBe(true);
+    expect(within(sheet).getByTestId('settle-expense-back').textContent).toContain('B 應還 A');
+    expect(within(sheet).getByTestId('settle-expense-back').textContent).toContain('HKD $40');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('settle-expense-sheet')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('settle-one-expense'));
+    const reopened = screen.getByTestId('settle-expense-sheet');
+    fireEvent.click(within(reopened).getByTestId('settle-expense-row-coffee'));
+    expect(addSpy).not.toHaveBeenCalled();
+    fireEvent.click(within(reopened).getByTestId('settle-expense-row-sushi'));
+
+    expect(addSpy).toHaveBeenCalledTimes(1);
+    expect(addSpy).toHaveBeenCalledWith({
+      from: 'A',
+      to: 'B',
+      amount: 772,
+      currency: 'HKD',
+      hkdAmount: 772,
+      rate: 1,
+      date: '2026-10-22',
+      note: '已付清：壽司晚餐（10/21）',
+      expenseId: 'sushi',
+    });
+    expect(screen.queryByTestId('settle-expense-sheet')).toBeNull();
+  });
+
+  it('Ledger shows a linked repayment through its paid-off note', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const trip = createTwoPersonTrip({
+      settlements: [
+        {
+          id: 'stl-link',
+          tripId: 'trip-repay-test',
+          from: 'A',
+          to: 'B',
+          expenseId: 'e1',
+          amount: 300,
+          currency: 'HKD',
+          hkdAmount: 300,
+          rate: 1,
+          date: '2026-10-21',
+          note: '已付清：壽司晚餐（10/21）',
+        },
+      ],
+    });
+
+    render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(Ledger, {
+          trip,
+          today: '2026-10-22',
+          onScan: () => {},
+          onAdd: () => {},
+          onEdit: () => {},
+          onDelete: () => {},
+          onOpenDay: () => {},
+        }),
+      ),
+    );
+
+    const row = screen.getByTestId('ledger-repayment-row');
+    expect(row.textContent).toContain('A 還 B');
+    expect(row.textContent).toContain('已付清：壽司晚餐（10/21）');
+    expect(row.textContent).toContain('HKD $300');
+    const note = row.querySelector('p');
+    expect(note.className).toContain('break-words');
+    expect(note.className).not.toContain('truncate');
+  });
+
   it('Partial form in settle-sheet: changing amount to half and saving updates remaining to 尚欠 $half, and warns on overpay', async () => {
     await i18n.changeLanguage('zh-TW');
     const trip = createTwoPersonTrip();

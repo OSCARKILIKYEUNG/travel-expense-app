@@ -6,6 +6,8 @@ import { filterExpenses } from './refLogic';
 import {
   JOINT_PAYER,
   expenseAllocation,
+  expenseSharesBetween,
+  isExpenseSettled,
   isJointPayer,
   paidCredits,
   personOwed,
@@ -352,6 +354,94 @@ describe('joint payer 共付', () => {
     expect(filterExpenses(list, { payer: '共付' }, people).map((e) => e.id)).toEqual([1]);
     expect(filterExpenses(list, { payer: 'A' }, people).map((e) => e.id)).toEqual([2, 3]);
     expect(filterExpenses(list, { payer: 'B' }, people).map((e) => e.id)).toEqual([]);
+  });
+});
+
+describe('expenseSharesBetween', () => {
+  const people = ['共同', 'A', 'B'];
+
+  it('lists a shared split, a single-person assignee, and an item-level share, and skips blank ids and amounts that round to 0', () => {
+    const expenses = [
+      { id: 'shared', store: '拉麵', date: '2026-10-22', hkdAmount: 200, assignedTo: '共同', payer: 'B' },
+      { id: 'solo', store: '壽司', date: '2026年10月5日', hkdAmount: 772, assignedTo: 'A', payer: 'B' },
+      {
+        id: 'lines',
+        store: '雜貨',
+        date: '2026-10-21',
+        hkdAmount: 90,
+        assignedTo: '共同',
+        payer: 'A',
+        items: [{ price: 30, assignedTo: 'B' }, { price: 60 }],
+      },
+      { store: '無編號', hkdAmount: 80, assignedTo: 'A', payer: 'B' },
+      { id: 'dust', store: '零頭', hkdAmount: 0.4, assignedTo: 'A', payer: 'B' },
+      { id: '   ', store: '空白編號', hkdAmount: 40, assignedTo: 'A', payer: 'B' },
+    ];
+
+    const aOwesB = expenseSharesBetween(expenses, people, null, 'A', 'B', []);
+    expect(aOwesB.map((row) => [row.expenseId, row.amountHKD, row.title, row.dateKey, row.payer, row.settled])).toEqual([
+      ['shared', 100, '拉麵', '2026-10-22', 'B', false],
+      ['solo', 772, '壽司', '2026-10-05', 'B', false],
+    ]);
+    expect(aOwesB[0]).toMatchObject({ debtor: 'A', creditor: 'B', expense: expenses[0] });
+    expect(aOwesB[0].settlementId).toBeUndefined();
+
+    const bOwesA = expenseSharesBetween(expenses, people, null, 'B', 'A', []);
+    expect(bOwesA.map((row) => [row.expenseId, row.amountHKD, row.title])).toEqual([
+      ['lines', 60, '雜貨'],
+    ]);
+    expect(expenseSharesBetween(expenses, people, null, 'A', 'A', [])).toEqual([]);
+  });
+
+  it('marks a share settled only when expenseId, from, and to all match', () => {
+    const expenses = [
+      { id: 2, store: '咖啡', date: '2026-10-19', hkdAmount: 50, assignedTo: 'A', payer: 'B' },
+    ];
+    const linked = { id: 'stl-coffee', expenseId: '2', from: 'A', to: 'B', hkdAmount: 50 };
+    const wrongWay = { id: 'stl-flip', expenseId: 2, from: 'B', to: 'A', hkdAmount: 50 };
+    const unlinked = { id: 'stl-net', from: 'A', to: 'B', hkdAmount: 50 };
+
+    expect(isExpenseSettled(2, 'A', 'B', [linked])).toBe(linked);
+    expect(isExpenseSettled('2', 'B', 'A', [linked])).toBeNull();
+    expect(isExpenseSettled(2, 'A', 'B', [unlinked])).toBeNull();
+    expect(isExpenseSettled(2, 'A', 'B', [wrongWay])).toBeNull();
+
+    const [share] = expenseSharesBetween(expenses, people, null, 'A', 'B', [linked]);
+    expect(share.settled).toBe(true);
+    expect(share.settlementId).toBe('stl-coffee');
+    expect(expenseSharesBetween(expenses, people, null, 'A', 'B', [unlinked])[0].settled).toBe(false);
+  });
+
+  it('settling one expense updates the net and can flip direction; removing that settlement restores it', () => {
+    const expenses = [
+      { id: 'big', store: '大單', date: '2026-10-21', hkdAmount: 200, assignedTo: 'A', payer: 'B' },
+      { id: 'small', store: '小單', date: '2026-10-22', hkdAmount: 80, assignedTo: 'B', payer: 'A' },
+    ];
+    const before = settleUp(expenses, people, null, []);
+    expect(before.transfers).toEqual([{ from: 'A', to: 'B', amount: 120 }]);
+
+    const [big] = expenseSharesBetween(expenses, people, null, 'A', 'B', []);
+    expect(big.amountHKD).toBe(200);
+    expect(big.settled).toBe(false);
+
+    const settlement = {
+      id: 'stl-big',
+      from: 'A',
+      to: 'B',
+      expenseId: 'big',
+      hkdAmount: big.amountHKD,
+      amount: big.amountHKD,
+    };
+    const after = settleUp(expenses, people, null, [settlement]);
+    expect(after.rows.find((row) => row.person === 'A').net).toBe(80);
+    expect(after.transfers).toEqual([{ from: 'B', to: 'A', amount: 80 }]);
+    expect(expenseSharesBetween(expenses, people, null, 'A', 'B', [settlement])[0].settled).toBe(true);
+    expect(isExpenseSettled('big', 'A', 'B', [settlement])?.id).toBe('stl-big');
+
+    const restored = settleUp(expenses, people, null, []);
+    expect(restored.transfers).toEqual(before.transfers);
+    expect(isExpenseSettled('big', 'A', 'B', [])).toBeNull();
+    expect(expenseSharesBetween(expenses, people, null, 'A', 'B', [])[0].settled).toBe(false);
   });
 });
 

@@ -424,9 +424,16 @@ export default function NotebookApp({
       const nowIso = new Date().toISOString();
       updateActiveMockTrip((tr) => ({
         ...tr,
-        settlements: (Array.isArray(tr.settlements) ? tr.settlements : []).map((s) =>
-          String(s?.id) === String(id) ? { ...s, ...patch, id: s.id, updatedAt: nowIso } : s,
-        ),
+        settlements: (Array.isArray(tr.settlements) ? tr.settlements : []).map((s) => {
+          if (String(s?.id) !== String(id)) return s;
+          const next = { ...s, ...patch, id: s.id, updatedAt: nowIso };
+          if (Object.prototype.hasOwnProperty.call(patch, 'expenseId')) {
+            const linkedExpenseId = patch.expenseId == null ? '' : String(patch.expenseId).trim();
+            if (linkedExpenseId) next.expenseId = linkedExpenseId;
+            else delete next.expenseId;
+          }
+          return next;
+        }),
       }));
       return null;
     };
@@ -450,6 +457,9 @@ export default function NotebookApp({
           createdAt: settlement.createdAt || now,
           updatedAt: settlement.updatedAt || now,
         };
+        const linkedExpenseId = settlement.expenseId == null ? '' : String(settlement.expenseId).trim();
+        if (linkedExpenseId) row.expenseId = linkedExpenseId;
+        else delete row.expenseId;
         const saved = addSilent(row) || row;
         showToast(
           t('notebook.settle.toastRecorded', {

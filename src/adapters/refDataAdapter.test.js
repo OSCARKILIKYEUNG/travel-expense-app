@@ -294,6 +294,16 @@ describe('refDataAdapter — ensureTripShape, deriveEndDate, toRefTrip', () => {
           hkdAmount: 234,
         },
       ],
+      settlements: [
+        {
+          id: 'stl-1',
+          from: '阿明',
+          to: 'Oscar',
+          expenseId: '101',
+          hkdAmount: 10,
+          note: '已付清：JR（12/5）',
+        },
+      ],
     };
 
     const view = toRefTrip(realTrip, { people: ['共同', 'Oscar', '阿明'] });
@@ -310,6 +320,7 @@ describe('refDataAdapter — ensureTripShape, deriveEndDate, toRefTrip', () => {
       payment: 'cash',
       time: '08:15',
     });
+    expect(view.settlements).toEqual(realTrip.settlements);
   });
 });
 
