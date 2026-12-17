@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { applyUndo, defaultPayer, parseRate, resolveToday, setTripDates } from '../proto/ref/refRules';
+import {
+  applyUndo,
+  defaultPayer,
+  isReservedPersonName,
+  nextExpensePayer,
+  parseRate,
+  resolveToday,
+  setTripDates,
+} from '../proto/ref/refRules';
 import { useApp } from '../store/AppContext';
 import { normalizeUiLanguage } from '../utils/locale';
 import { createSyncToastLimiter } from '../utils/syncNotice';
@@ -329,7 +337,10 @@ export default function NotebookShell() {
 
   const handleAddPerson = useCallback(
     (cleanName) => {
-      const nextPeople = [...(people || ['共同']), cleanName];
+      const clean = String(cleanName ?? '').trim();
+      if (!clean || isReservedPersonName(clean)) return;
+      if ((people || []).includes(clean)) return;
+      const nextPeople = [...(people || ['共同']), clean];
       setPeople(nextPeople);
       if (currentTripId) {
         updateTrip(currentTripId, { settings: { people: nextPeople } });
@@ -343,7 +354,10 @@ export default function NotebookShell() {
       const res = renamePerson(from, to);
       if (res?.ok) {
         setExpenses((prev) =>
-          prev.map((e) => (e?.payer === from ? { ...e, payer: to } : e)),
+          prev.map((e) => {
+            const next = nextExpensePayer(e?.payer, from, to);
+            return next === e?.payer ? e : { ...e, payer: next };
+          }),
         );
       }
       return res;
@@ -353,12 +367,15 @@ export default function NotebookShell() {
 
   const handleRemovePerson = useCallback(
     (name) => {
-      if (!name || name === '共同') return { droppedSettlements: 0 };
+      if (!name || name === '共同' || isReservedPersonName(name)) return { droppedSettlements: 0 };
       const remaining = (people || ['共同']).filter((p) => p !== name);
       const fallbackPayer = defaultPayer(remaining);
       const res = removePersonWithReassign(name, '共同');
       setExpenses((prev) =>
-        prev.map((e) => (e?.payer === name ? { ...e, payer: fallbackPayer } : e)),
+        prev.map((e) => {
+          const next = nextExpensePayer(e?.payer, name, fallbackPayer);
+          return next === e?.payer ? e : { ...e, payer: next };
+        }),
       );
       return res;
     },

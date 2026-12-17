@@ -18,6 +18,7 @@ import {
   defaultExpenseDate,
   defaultPayer,
   defaultPayment,
+  isReservedPersonName,
   exportBackupJSON,
   exportTripJSON,
   makeUndo,
@@ -665,6 +666,10 @@ function SettingsView({ trip, trips, onUpdateTrip, onSelectTrip, onToast }) {
       setPersonError('名稱不能為空');
       return;
     }
+    if (isReservedPersonName(clean)) {
+      setPersonError('此名稱已保留，不能使用「共同」或「共付」');
+      return;
+    }
     if (clean !== from && people.includes(clean)) {
       setPersonError('人物名稱已存在');
       return;
@@ -682,6 +687,10 @@ function SettingsView({ trip, trips, onUpdateTrip, onSelectTrip, onToast }) {
     const clean = newPerson.trim();
     if (!clean) {
       setPersonError('請輸入人物名稱');
+      return;
+    }
+    if (isReservedPersonName(clean)) {
+      setPersonError('此名稱已保留，不能使用「共同」或「共付」');
       return;
     }
     if (people.includes(clean)) {

@@ -2,7 +2,7 @@ import { addDays } from '../shared/dates';
 import { normalizePayment } from '../../adapters/refDataAdapter';
 import { expenseDateKey, sortExpenses } from '../../utils/date';
 import { REF_CATEGORIES } from './mockRefTrip';
-import { expenseAllocation, personOwed, resolvePayer, settlementParticipants } from './refShares';
+import { expenseAllocation, paidCredits, personOwed, settlementParticipants } from './refShares';
 
 function diffDays(fromIso, toIso) {
   const [y1, m1, d1] = String(fromIso).split('-').map(Number);
@@ -265,7 +265,8 @@ export function topExpenses(expenses, n = 5) {
 
 /**
  * Compute per-participant paid/owed/net balances and minimal greedy settlement transfers.
- * Paid uses resolvePayer (blank / unknown / 共同 -> first participant).
+ * Paid uses paidCredits: blank / unknown / 共同 -> first participant;
+ * payer 共付 splits the total evenly across settlement participants (no fallback).
  * Owed uses allocation: own bucket plus an even split of 共同 and unknown buckets.
  * Optional `settlements` (已還錢) adjust net: net = paid − owed + repaid − received.
  * Settlements whose from/to are not participants are ignored. One-person / empty people
@@ -289,9 +290,10 @@ export function settleUp(expenses, people, exchangeRates = null, settlements = [
   }
 
   for (const e of expenses || []) {
-    const amt = Number(e?.hkdAmount || 0);
-    const creditTo = resolvePayer(e, participants);
-    if (ledger[creditTo]) ledger[creditTo].paid += amt;
+    const credits = paidCredits(e, participants);
+    for (const credit of credits) {
+      if (ledger[credit.person]) ledger[credit.person].paid += credit.amount;
+    }
 
     const owed = personOwed(e, people, exchangeRates);
     for (const p of participants) {

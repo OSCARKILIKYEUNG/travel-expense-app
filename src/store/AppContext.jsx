@@ -35,6 +35,7 @@ import {
 import { replaceUndoStorageKey } from '../utils/persistMerge';
 import { syncErrorText } from '../utils/syncNotice';
 import { writeDeviceLoginCoverId } from '../utils/loginCoverPreference';
+import { isReservedPersonName } from '../proto/ref/refRules';
 
 const AppContext = createContext(null);
 
@@ -424,8 +425,11 @@ function AppProviderInner({ children, userId }) {
   }, [currentTripId, expenses, notify]);
 
   const renamePerson = useCallback((oldName, newName) => {
-    const trimmed = newName.trim();
+    const trimmed = String(newName ?? '').trim();
     if (!trimmed) return { ok: false, reason: 'empty' };
+    if (isReservedPersonName(oldName) || isReservedPersonName(trimmed)) {
+      return { ok: false, reason: 'reserved' };
+    }
     if (trimmed === oldName) return { ok: true };
     if (people.includes(trimmed)) return { ok: false, reason: 'exists' };
 

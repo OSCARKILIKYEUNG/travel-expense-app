@@ -22,6 +22,7 @@ import {
 import ExpenseCard, { Chip, ChipRow, ExpenseSkeletonRow } from './ExpenseCard';
 import LedgerTotalCard from './LedgerTotalCard';
 import { settleUp } from './refCharts';
+import { isJointPayer, JOINT_PAYER, settlementParticipants } from './refShares';
 import { ledgerTotalSummary } from './refLedgerTotal';
 import {
   filterExpenses,
@@ -132,13 +133,22 @@ export default function Ledger({
   const toolsWereOpenRef = useRef(false);
 
   const people = trip.settings?.people || ['共同'];
-  const nonSharedPeople = useMemo(() => people.filter((p) => p && p !== '共同'), [people]);
+  const nonSharedPeople = useMemo(
+    () => people.filter((p) => p && p !== '共同' && !isJointPayer(p)),
+    [people],
+  );
+  const hasJointPayerExpense = useMemo(
+    () => (trip.expenses || []).some((e) => isJointPayer(e?.payer)),
+    [trip.expenses],
+  );
+  const showJointPayerOption = settlementParticipants(people).length >= 2 || hasJointPayerExpense;
   const accountingCurrency = useMemo(() => resolveTripAccountingCurrency(trip), [trip]);
   const tripCurrency = useMemo(() => resolveTripForeignCurrency(trip), [trip]);
   const activeRate = useMemo(() => resolveTripRefRate(trip), [trip]);
   const effectiveToday = useMemo(() => today || resolveToday(''), [today]);
   const settlements = useMemo(() => trip.settlements || [], [trip.settlements]);
   const displayPerson = (name) => (name === '共同' ? t('expenseCard.shared') : name);
+  const displayPayer = (name) => (isJointPayer(name) ? t('notebook.ledger.jointPayer') : name);
   const displayCategory = (cat) => t(`categories.${cat}`, { defaultValue: cat });
   const fmtDate = (iso) => formatNotebookDate(iso, { t, lang: activeI18n.language });
 
@@ -497,7 +507,7 @@ export default function Ledger({
                     onClick={() => setPayer('全部')}
                     className="inline-flex min-h-11 min-w-11 max-w-full items-center justify-center truncate whitespace-nowrap rounded-sm border border-ink-soft bg-tape-navy px-3 py-1.5 font-hand text-xs font-bold text-paper transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
                   >
-                    <span className="min-w-0 truncate">{t('notebook.ledger.payerChip', { name: payer })}</span>
+                    <span className="min-w-0 truncate">{t('notebook.ledger.payerChip', { name: displayPayer(payer) })}</span>
                   </button>
                 </div>
               )}
@@ -842,14 +852,14 @@ export default function Ledger({
                   role="group"
                   aria-label={t('notebook.ledger.payerLabel')}
                 >
-                  {['全部', ...nonSharedPeople].map((p) => (
+                  {['全部', ...nonSharedPeople, ...(showJointPayerOption ? [JOINT_PAYER] : [])].map((p) => (
                     <Chip
                       key={p}
                       testid={`filter-payer-${p}`}
                       active={payer === p}
                       onClick={() => setPayer(p)}
                     >
-                      {p === '全部' ? t('notebook.ledger.all') : p}
+                      {p === '全部' ? t('notebook.ledger.all') : displayPayer(p)}
                     </Chip>
                   ))}
                 </div>

@@ -3,7 +3,15 @@ import { getExchangeRate } from '../../utils/currency';
 import { assigneeSplit, settleUp } from './refCharts';
 import { ledgerTotalSummary } from './refLedgerTotal';
 import { filterExpenses } from './refLogic';
-import { expenseAllocation, personOwed, settlementBreakdown } from './refShares';
+import {
+  JOINT_PAYER,
+  expenseAllocation,
+  isJointPayer,
+  paidCredits,
+  personOwed,
+  resolvePayer,
+  settlementBreakdown,
+} from './refShares';
 
 const peopleA = ['共同', 'A', 'B'];
 const expensesA = [
@@ -238,6 +246,112 @@ describe('settlementBreakdown', () => {
       { id: 3, own: 0, sharedPart: 300, total: 150 },
       { id: 4, own: 80, sharedPart: 0, total: 80 },
     ]);
+  });
+});
+
+describe('joint payer 共付', () => {
+  const pair = ['共同', 'Oscar', 'Barbie'];
+
+  function sums(expenses, people) {
+    const settled = settleUp(expenses, people, null);
+    return {
+      paid: settled.rows.reduce((s, r) => s + r.paid, 0),
+      owed: settled.rows.reduce((s, r) => s + r.owed, 0),
+      settled,
+    };
+  }
+
+  it('keeps 共付 as its own resolvePayer bucket and still falls back blank / 共同 / unknown', () => {
+    expect(JOINT_PAYER).toBe('共付');
+    expect(isJointPayer(' 共付 ')).toBe(true);
+    expect(resolvePayer({ payer: '共付' }, pair)).toBe('共付');
+    expect(resolvePayer({ payer: ' 共付 ' }, pair)).toBe('共付');
+    expect(resolvePayer({ payer: '' }, pair)).toBe('Oscar');
+    expect(resolvePayer({ payer: '共同' }, pair)).toBe('Oscar');
+    expect(resolvePayer({ payer: 'Ghost' }, pair)).toBe('Oscar');
+    expect(resolvePayer({ payer: '共付' }, ['共同'])).toBe('共付');
+    expect(paidCredits({ payer: '共付', hkdAmount: 40 }, ['共同'])).toEqual([]);
+  });
+
+  it('共付 + 共同 nets to 0 and credits each participant total/N', () => {
+    const expenses = [{ id: 'e', hkdAmount: 100, payer: '共付', assignedTo: '共同' }];
+    const { paid, owed, settled } = sums(expenses, pair);
+    expect(paid).toBe(owed);
+    expect(paid).toBe(100);
+    expect(settled.rows).toEqual([
+      { person: 'Oscar', paid: 50, owed: 50, repaid: 0, received: 0, net: 0, remaining: 0 },
+      { person: 'Barbie', paid: 50, owed: 50, repaid: 0, received: 0, net: 0, remaining: 0 },
+    ]);
+    expect(settled.transfers).toEqual([]);
+    const oscar = settlementBreakdown(expenses, pair, null, 'Oscar');
+    expect(oscar.paidLines).toEqual([
+      {
+        id: 'e',
+        title: '',
+        date: '',
+        hkd: 50,
+        blankPayer: false,
+        jointPayer: true,
+        share: 2,
+      },
+    ]);
+  });
+
+  it('共付 + one assignee makes that person owe the other half', () => {
+    const expenses = [{ id: 'e', hkdAmount: 100, payer: '共付', assignedTo: 'Oscar' }];
+    const { paid, owed, settled } = sums(expenses, pair);
+    expect(paid).toBe(owed);
+    expect(settled.rows).toEqual([
+      { person: 'Oscar', paid: 50, owed: 100, repaid: 0, received: 0, net: -50, remaining: -50 },
+      { person: 'Barbie', paid: 50, owed: 0, repaid: 0, received: 0, net: 50, remaining: 50 },
+    ]);
+    expect(settled.transfers).toEqual([{ from: 'Oscar', to: 'Barbie', amount: 50 }]);
+  });
+
+  it('共付 + mixed item assignees keeps paid and owed sums equal', () => {
+    const people = ['共同', 'A', 'B'];
+    const expenses = [{
+      id: 5,
+      hkdAmount: 90,
+      assignedTo: '共同',
+      payer: '共付',
+      items: [{ price: 30, assignedTo: 'B' }, { price: 60 }],
+    }];
+    const { paid, owed, settled } = sums(expenses, people);
+    expect(paid).toBe(owed);
+    expect(paid).toBe(90);
+    expect(settled.rows.find((r) => r.person === 'A')).toMatchObject({ paid: 45, owed: 30, net: 15 });
+    expect(settled.rows.find((r) => r.person === 'B')).toMatchObject({ paid: 45, owed: 60, net: -15 });
+    const line = settlementBreakdown(expenses, people, null, 'B').paidLines[0];
+    expect(line).toMatchObject({ hkd: 45, blankPayer: false, jointPayer: true, share: 2 });
+  });
+
+  it('single participant 共付 means that person paid the whole amount', () => {
+    const people = ['共同', 'Oscar'];
+    const expenses = [{ id: 's', hkdAmount: 80, payer: '共付', assignedTo: '共同' }];
+    const { paid, owed, settled } = sums(expenses, people);
+    expect(paid).toBe(owed);
+    expect(settled.rows).toEqual([
+      { person: 'Oscar', paid: 80, owed: 80, repaid: 0, received: 0, net: 0, remaining: 0 },
+    ]);
+    expect(settlementBreakdown(expenses, people, null, 'Oscar').paidLines[0]).toMatchObject({
+      hkd: 80,
+      blankPayer: false,
+      jointPayer: true,
+      share: 1,
+    });
+  });
+
+  it('does not put 共付 expenses in a person payer filter', () => {
+    const people = ['共同', 'A', 'B'];
+    const list = [
+      { id: 1, payer: '共付', hkdAmount: 10, assignedTo: '共同', store: 'j' },
+      { id: 2, payer: 'A', hkdAmount: 10, assignedTo: 'A', store: 'a' },
+      { id: 3, payer: '', hkdAmount: 10, assignedTo: '共同', store: 'b' },
+    ];
+    expect(filterExpenses(list, { payer: '共付' }, people).map((e) => e.id)).toEqual([1]);
+    expect(filterExpenses(list, { payer: 'A' }, people).map((e) => e.id)).toEqual([2, 3]);
+    expect(filterExpenses(list, { payer: 'B' }, people).map((e) => e.id)).toEqual([]);
   });
 });
 
