@@ -1,3 +1,4 @@
+import { expenseDateKey } from '../../utils/date';
 import { getPartialMatchPersonShareHKD } from '../../utils/personShare';
 
 /** People who settle: drop blanks and 共同. */
@@ -167,5 +168,95 @@ export function settlementBreakdown(expenses, people, exchangeRates = null, pers
     owedTotal,
     net,
   };
+}
+
+function stableExpenseId(expense) {
+  if (expense?.id == null) return '';
+  return String(expense.id).trim();
+}
+
+function expenseShareDateKey(expense) {
+  const raw = expense?.date;
+  if (raw == null || String(raw).trim() === '') return '';
+  const key = expenseDateKey(raw);
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : '';
+}
+
+/**
+ * Settlement that marks this expense paid from debtor to creditor, or null.
+ * Match is by expenseId + from + to. Unlinked repayments do not count.
+ * @returns {object|null}
+ */
+export function isExpenseSettled(expenseId, debtor, creditor, settlements) {
+  const id = expenseId == null ? '' : String(expenseId).trim();
+  const from = String(debtor ?? '').trim();
+  const to = String(creditor ?? '').trim();
+  if (!id || !from || !to) return null;
+  const list = Array.isArray(settlements) ? settlements : [];
+  for (const s of list) {
+    if (!s) continue;
+    if (String(s.expenseId ?? '').trim() !== id) continue;
+    if (String(s.from ?? '').trim() !== from) continue;
+    if (String(s.to ?? '').trim() !== to) continue;
+    return s;
+  }
+  return null;
+}
+
+/**
+ * Per-expense amounts `debtor` owes `creditor`: expenses whose resolved payer is
+ * the creditor and whose rounded share for the debtor is at least 1 HKD.
+ * Expenses without a stable id are skipped. `settled` is derived from settlements.
+ * @returns {Array<{
+ *   expenseId: string,
+ *   expense: object,
+ *   title: string,
+ *   dateKey: string,
+ *   payer: string,
+ *   debtor: string,
+ *   creditor: string,
+ *   amountHKD: number,
+ *   settled: boolean,
+ *   settlementId?: string,
+ * }>}
+ */
+export function expenseSharesBetween(
+  expenses,
+  people,
+  exchangeRates,
+  debtor,
+  creditor,
+  settlements = [],
+) {
+  const debtorName = String(debtor ?? '').trim();
+  const creditorName = String(creditor ?? '').trim();
+  if (!debtorName || !creditorName || debtorName === creditorName) return [];
+
+  const rows = [];
+  for (const expense of expenses || []) {
+    const expenseId = stableExpenseId(expense);
+    if (!expenseId) continue;
+    if (resolvePayer(expense, people) !== creditorName) continue;
+    const owed = personOwed(expense, people, exchangeRates);
+    const amountHKD = Math.round(Number(owed[debtorName]) || 0);
+    if (!(amountHKD > 0)) continue;
+    const match = isExpenseSettled(expenseId, debtorName, creditorName, settlements);
+    const row = {
+      expenseId,
+      expense,
+      title: String(expense?.store ?? expense?.title ?? '').trim(),
+      dateKey: expenseShareDateKey(expense),
+      payer: creditorName,
+      debtor: debtorName,
+      creditor: creditorName,
+      amountHKD,
+      settled: Boolean(match),
+    };
+    if (match && match.id != null && String(match.id).trim() !== '') {
+      row.settlementId = String(match.id).trim();
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 

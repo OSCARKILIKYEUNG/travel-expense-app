@@ -63,6 +63,35 @@ describe('refRepayment pure helpers', () => {
     });
   });
 
+  it('passes optional expenseId through only when it is a non-empty string', () => {
+    const linked = buildSettlementRow(
+      {
+        from: 'A',
+        to: 'B',
+        amount: 772,
+        currency: 'HKD',
+        date: '2026-10-22',
+        note: '已付清：壽司（10/21）',
+        expenseId: '  sushi  ',
+      },
+      { accountingCurrency: 'HKD', tripCurrency: 'JPY', rate: 0.05 },
+    );
+    expect(linked.expenseId).toBe('sushi');
+    expect(linked.hkdAmount).toBe(772);
+
+    const blank = buildSettlementRow(
+      { from: 'A', to: 'B', amount: 10, currency: 'HKD', expenseId: '   ' },
+      { accountingCurrency: 'HKD' },
+    );
+    expect(blank).not.toHaveProperty('expenseId');
+
+    const numeric = buildSettlementRow(
+      { from: 'A', to: 'B', amount: 10, currency: 'HKD', expenseId: 12 },
+      { accountingCurrency: 'HKD' },
+    );
+    expect(numeric.expenseId).toBe('12');
+  });
+
   it('resolves trip currencies and ref rate with safe fallbacks', () => {
     expect(resolveTripAccountingCurrency({ accountingCurrency: 'twd' })).toBe('TWD');
     expect(resolveTripAccountingCurrency({})).toBe('HKD');

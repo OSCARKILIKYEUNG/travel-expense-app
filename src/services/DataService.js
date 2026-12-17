@@ -239,6 +239,11 @@ function stampFrom(now) {
   return new Date();
 }
 
+function optionalSettlementExpenseId(value) {
+  if (value == null) return '';
+  return String(value).trim();
+}
+
 /**
  * Empty JPY trip / HKD accounting shell, matching createTrip's rate init
  * without copying people, expenses, days, or dates from an existing trip.
@@ -662,6 +667,8 @@ const DataService = {
       createdAt: settlement.createdAt || now,
       updatedAt: settlement.updatedAt || now,
     };
+    const linkedExpenseId = optionalSettlementExpenseId(settlement.expenseId);
+    if (linkedExpenseId) row.expenseId = linkedExpenseId;
     if (!Array.isArray(trip.settlements)) trip.settlements = [];
     trip.settlements.push(row);
     this.saveTripsData(tripsData);
@@ -692,6 +699,11 @@ const DataService = {
     if (patch.amount !== undefined) next.amount = Number(patch.amount);
     if (patch.hkdAmount !== undefined) next.hkdAmount = Number(patch.hkdAmount);
     if (patch.note !== undefined) next.note = patch.note == null ? '' : String(patch.note);
+    if (Object.prototype.hasOwnProperty.call(patch, 'expenseId')) {
+      const linkedExpenseId = optionalSettlementExpenseId(patch.expenseId);
+      if (linkedExpenseId) next.expenseId = linkedExpenseId;
+      else delete next.expenseId;
+    }
     trip.settlements[idx] = next;
     this.saveTripsData(tripsData);
     return next;

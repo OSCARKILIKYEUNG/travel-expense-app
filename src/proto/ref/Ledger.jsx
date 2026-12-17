@@ -580,7 +580,7 @@ export default function Ledger({
                           initial: s,
                         })
                       }
-                      className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2.5 rounded-sm border border-dashed border-route/55 bg-paper px-3 py-2.5 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                      className="flex min-h-11 w-full min-w-0 items-start justify-between gap-2.5 rounded-sm border border-dashed border-route/55 bg-paper px-3 py-2.5 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -609,7 +609,7 @@ export default function Ledger({
                           )}
                         </div>
                         {s.note && (
-                          <p className="meta-quiet min-w-0 truncate text-xs text-ink-muted">{s.note}</p>
+                          <p className="meta-quiet min-w-0 break-words text-xs text-ink-muted">{s.note}</p>
                         )}
                       </div>
                       <div className="font-money flex shrink-0 flex-col items-end font-display tabular-nums">

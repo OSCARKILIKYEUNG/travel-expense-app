@@ -698,7 +698,18 @@
       "droppedRepayments": "（已移除 {{count}} 筆還款記錄）",
       "from": "還款人",
       "to": "收款人",
-      "cancel": "取消"
+      "cancel": "取消",
+      "settleOneExpense": "選擇單筆付清",
+      "expensePickerTitle": "選擇已付清的一筆",
+      "expensePickerSubtitle": "{{from}} → {{to}}",
+      "owesDirection": "{{from}} 應還 {{to}}",
+      "markExpensePaid": "標記已付清",
+      "expensePaidStamp": "已付清",
+      "expensePickerEmpty": "這兩人之間沒有可單筆結清的消費",
+      "paidOffNote": "已付清：{{name}}（{{date}}）",
+      "paidOffNoteUndated": "已付清：{{name}}",
+      "expenseShareMeta": "{{date}} · {{payer}} 付款",
+      "expenseShareMetaNoDate": "{{payer}} 付款"
     },
     "charts": {
       "title": "統計圖表",
