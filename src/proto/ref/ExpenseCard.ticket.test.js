@@ -364,4 +364,18 @@ describe('expense ticket sticker', () => {
     expect(toggle.style.width).toBe('');
     expect(toggle.style.height).toBe('');
   });
+
+  it('shows the localized 共付 label and hides it for a named payer', async () => {
+    const joint = renderCard(card({ payer: '共付', items: [], scanned: false }));
+    expect(joint.getByTestId('expense-payer').textContent).toBe('共付');
+    joint.unmount();
+
+    const named = renderCard(card({ payer: 'Oscar', items: [], scanned: false }));
+    expect(named.queryByTestId('expense-payer')).toBeNull();
+    named.unmount();
+
+    await i18n.changeLanguage('en');
+    const en = renderCard(card({ payer: ' 共付 ', items: [], scanned: false }));
+    expect(en.getByTestId('expense-payer').textContent).toBe('Split paid');
+  });
 });

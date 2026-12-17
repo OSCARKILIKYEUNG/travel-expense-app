@@ -94,6 +94,9 @@ describe('refRepayment pure helpers', () => {
     expect(filterSettlements(list, { date: 'undated' }).map((s) => s.id)).toEqual(['s3']);
     expect(filterSettlements(list, { query: 'payme' }).map((s) => s.id)).toEqual(['s1']);
     expect(filterSettlements(list, { query: 'May' }).map((s) => s.id)).toEqual(['s2', 's3']);
+    // 共付 is an expense payer bucket. Repayments are person-to-person, so the
+    // joint filter matches none (it does not mean "show every repayment").
+    expect(filterSettlements(list, { payer: '共付' })).toEqual([]);
   });
 
   it('merges settlements into groupLedger output without changing expense day totals', () => {

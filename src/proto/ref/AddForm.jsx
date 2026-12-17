@@ -17,6 +17,7 @@ import ReceiptItemsDisclosure from './ReceiptItemsDisclosure';
 import { commitItemDrafts, createItemDrafts } from './receiptItemDraft';
 import { resolveReceiptItemSource } from './receiptItemsDisplay';
 import { defaultPayer, defaultTime, saveBlockReason } from './refRules';
+import { isJointPayer, JOINT_PAYER } from './refShares';
 
 const CATEGORY_WASH_TONE = {
   飲食: 'wheat',
@@ -63,7 +64,7 @@ export default function AddForm({
   const defaultAssignee = people.includes('共同') ? '共同' : people[0] || '共同';
   const resolvedPayerDefault = payerDefault !== undefined ? payerDefault : defaultPayer(people);
   const resolvedPaymentDefault = paymentDefault || 'cash';
-  const payers = people.filter((p) => p && p !== '共同');
+  const payers = people.filter((p) => p && p !== '共同' && !isJointPayer(p));
   const hasExternalScanner = typeof onRequestScan === 'function';
   const activeDraft = scanDraft || scanState?.draft || null;
 
@@ -74,7 +75,7 @@ export default function AddForm({
         category: initial.category || '飲食',
         date: normalizeDate(initial.date) || '',
         time: initial.time || initial.receiptTime || '',
-        payer: initial.payer || resolvedPayerDefault,
+        payer: isJointPayer(initial.payer) ? JOINT_PAYER : (initial.payer || resolvedPayerDefault),
         payment: initial.payment || resolvedPaymentDefault,
         amount: String(initial.originalAmount),
         subtotal: initial.subtotal ? String(initial.subtotal) : '',
@@ -313,7 +314,7 @@ export default function AddForm({
       hkdAmount: hkd,
       store: f.store.trim(),
       time: f.time || '',
-      payer: f.payer,
+      payer: isJointPayer(f.payer) ? JOINT_PAYER : f.payer,
       payment: f.payment,
     };
     if (committed.dirty) payload.items = committed.items;
@@ -573,7 +574,7 @@ export default function AddForm({
           composingRef={composingRef}
         />
 
-        {payers.length > 0 && (
+        {(payers.length > 0 || isJointPayer(f.payer)) && (
           <div className="flex min-w-0 items-center justify-between gap-2 pt-0.5">
             <span className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink-soft">
               {t('notebook.addForm.payerLabel')}
@@ -602,6 +603,21 @@ export default function AddForm({
                   </button>
                 );
               })}
+              {(payers.length >= 2 || isJointPayer(f.payer)) && (
+                <button
+                  type="button"
+                  data-testid={`form-payer-${JOINT_PAYER}`}
+                  aria-pressed={isJointPayer(f.payer)}
+                  onClick={() => setF((s) => ({ ...s, payer: JOINT_PAYER }))}
+                  className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                    isJointPayer(f.payer)
+                      ? 'border-ink-soft bg-tape-navy text-paper'
+                      : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+                  }`}
+                >
+                  {t('notebook.addForm.jointPayer')}
+                </button>
+              )}
             </div>
           </div>
         )}

@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../store/AppContext';
+import { isReservedPersonName } from '../proto/ref/refRules';
 import { normalizeUiLanguage } from '../utils/locale';
 import { copyReport, exportExpenses, exportFullBackup, importData } from '../services/ExportService';
 import {
@@ -206,6 +207,10 @@ export default function Settings() {
   const handleAddPerson = () => {
     const name = newPerson.trim();
     if (!name) return;
+    if (isReservedPersonName(name)) {
+      notify(t('toast.personNameReserved'), 'warning');
+      return;
+    }
     if (people.includes(name)) {
       notify(t('toast.personExists'), 'warning');
       return;
@@ -228,6 +233,7 @@ export default function Settings() {
       return;
     }
     if (r.reason === 'exists') notify(t('toast.personExists'), 'warning');
+    else if (r.reason === 'reserved') notify(t('toast.personNameReserved'), 'warning');
     else if (r.reason === 'empty') notify(t('trip.nameEmpty'), 'warning');
   };
 

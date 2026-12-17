@@ -12,6 +12,7 @@ import {
   exportTripJSON,
   isValidISODate,
   parseRate,
+  isReservedPersonName,
   removePerson,
   renamePerson,
   resolveToday,
@@ -523,6 +524,10 @@ export default function SettingsView({
       setPersonErrorKey('notebook.settings.personNameEmpty');
       return;
     }
+    if (isReservedPersonName(clean)) {
+      setPersonErrorKey('notebook.settings.personNameReserved');
+      return;
+    }
     if (clean !== from && people.includes(clean)) {
       setPersonErrorKey('notebook.settings.personExists');
       return;
@@ -533,7 +538,9 @@ export default function SettingsView({
         setPersonErrorKey(
           res.reason === 'exists'
             ? 'notebook.settings.personExists'
-            : 'notebook.settings.personNameEmpty',
+            : res.reason === 'reserved'
+              ? 'notebook.settings.personNameReserved'
+              : 'notebook.settings.personNameEmpty',
         );
         return;
       }
@@ -554,6 +561,10 @@ export default function SettingsView({
     const clean = newPerson.trim();
     if (!clean) {
       setPersonErrorKey('notebook.settings.enterPersonName');
+      return;
+    }
+    if (isReservedPersonName(clean)) {
+      setPersonErrorKey('notebook.settings.personNameReserved');
       return;
     }
     if (people.includes(clean)) {

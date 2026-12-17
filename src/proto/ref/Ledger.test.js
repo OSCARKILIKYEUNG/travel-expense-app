@@ -1209,4 +1209,128 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
   });
 });
 
+describe('joint payer form, ledger filter, and settle tag', () => {
+  const jointTrip = {
+    name: '共付',
+    startDate: '2026-10-01',
+    endDate: '2026-10-03',
+    settings: { people: ['共同', 'Oscar', 'Barbie'], budget: null },
+    expenses: [
+      { id: 'j1', hkdAmount: 200, assignedTo: '共同', payer: '共付', store: 'Dinner', category: '飲食', currency: 'HKD', date: '2026-10-01' },
+      { id: 'o1', hkdAmount: 80, assignedTo: 'Oscar', payer: 'Oscar', store: 'Ticket', category: '交通', currency: 'HKD', date: '2026-10-01' },
+    ],
+  };
+
+  it('offers 共付 in the ledger filter, filters that bucket, and localizes the chip', async () => {
+    await i18n.changeLanguage('zh-TW');
+    renderLedger(jointTrip);
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    const jointOpt = screen.getByTestId('filter-payer-共付');
+    expect(jointOpt.textContent).toBe('共付');
+    fireEvent.click(jointOpt);
+    expect(screen.getByTestId('ledger-payer-chip').textContent).toContain('付款人：共付');
+    expect(screen.getByTestId('expense-j1')).toBeTruthy();
+    expect(screen.queryByTestId('expense-o1')).toBeNull();
+
+    cleanup();
+    await i18n.changeLanguage('en');
+    renderLedger(jointTrip, { payer: '共付' });
+    expect(screen.getByTestId('ledger-payer-chip').textContent).toContain('Paid by: Split paid');
+    await i18n.changeLanguage('zh-TW');
+  });
+
+  it('hides the 共付 filter until there are two participants or an existing 共付 expense', () => {
+    const solo = {
+      ...jointTrip,
+      settings: { people: ['共同', 'Solo'], budget: null },
+      expenses: [jointTrip.expenses[1]],
+    };
+    renderLedger(solo);
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    expect(screen.queryByTestId('filter-payer-共付')).toBeNull();
+    cleanup();
+
+    renderLedger({
+      ...solo,
+      expenses: [{ ...jointTrip.expenses[0], payer: '共付' }],
+    });
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    expect(screen.getByTestId('filter-payer-共付')).toBeTruthy();
+  });
+
+  it('saves 共付 from manual add and shows it selected when editing', () => {
+    const onSave = vi.fn();
+    const people = ['共同', 'Oscar', '阿明'];
+    const { unmount } = render(
+      createElement(I18nextProvider, { i18n }, createElement(AddForm, {
+        defaultDate: '2026-10-22',
+        people,
+        onCancel: () => {},
+        onSave,
+      })),
+    );
+    expect(screen.queryByTestId('form-payer-共付')).toBeTruthy();
+    expect(screen.getByTestId('form-payer-Oscar').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('form-payer-共付'));
+    expect(screen.getByTestId('form-payer-共付').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('form-payer-共付').textContent).toBe('共付');
+    fireEvent.change(screen.getByTestId('form-amount'), { target: { value: '1200' } });
+    fireEvent.change(document.getElementById('ref-store'), { target: { value: 'Lawson' } });
+    fireEvent.click(screen.getByTestId('form-save'));
+    expect(onSave.mock.calls[0][0].payer).toBe('共付');
+    unmount();
+
+    const onEditSave = vi.fn();
+    render(
+      createElement(I18nextProvider, { i18n }, createElement(AddForm, {
+        people,
+        initial: {
+          id: 'e1',
+          store: 'Lawson',
+          originalAmount: 500,
+          currency: 'JPY',
+          payer: '共付',
+          payment: 'cash',
+          category: '飲食',
+          assignedTo: '共同',
+          date: '2026-10-22',
+        },
+        onCancel: () => {},
+        onSave: onEditSave,
+      })),
+    );
+    expect(screen.getByTestId('form-payer-共付').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('form-save'));
+    expect(onEditSave.mock.calls[0][0].payer).toBe('共付');
+  });
+
+  it('does not offer 共付 on the form when fewer than two payers', () => {
+    render(
+      createElement(I18nextProvider, { i18n }, createElement(AddForm, {
+        defaultDate: '2026-10-22',
+        people: ['共同', 'Oscar'],
+        onCancel: () => {},
+        onSave: () => {},
+      })),
+    );
+    expect(screen.getByTestId('form-payer-Oscar')).toBeTruthy();
+    expect(screen.queryByTestId('form-payer-共付')).toBeNull();
+  });
+
+  it('shows 共付 ÷N on the settle sheet instead of the blank-payer tag', () => {
+    render(
+      createElement(I18nextProvider, { i18n }, createElement(ChartsView, {
+        trip: jointTrip,
+        today: '2026-10-02',
+        onOpenDay: () => {},
+        onOpenLedger: () => {},
+      })),
+    );
+    fireEvent.click(screen.getByTestId('chart-person-Oscar'));
+    const tag = screen.getByTestId('settle-joint-payer-tag');
+    expect(tag.textContent).toBe('共付 ÷2');
+    expect(screen.getByTestId('settle-sheet').textContent).not.toContain('未填付款人');
+  });
+});
+
 

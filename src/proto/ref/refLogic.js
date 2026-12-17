@@ -142,6 +142,9 @@ export function filterExpenses(
     if (date === 'undated' && e.date) return false;
     if (date !== '全部' && date !== 'undated' && expenseDateKey(e.date) !== date) return false;
     if (normPayment && normPayment !== '全部' && e.payment !== normPayment) return false;
+    // Payer filter uses resolvePayer's bucket. '共付' matches only payer '共付'
+    // and does not match a person name. Blank / '共同' / unknown still fall back
+    // to participants[0], so those rows stay in that person's payer filter.
     if (payer && payer !== '全部' && resolvePayer(e, people) !== payer) return false;
     if (q && !`${e.store} ${e.place} ${e.category}`.toLowerCase().includes(q)) return false;
     return true;

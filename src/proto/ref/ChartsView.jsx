@@ -1035,11 +1035,15 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
                       {fmt(line.hkd)}
                     </span>
                   </div>
-                  {line.blankPayer && (
+                  {line.jointPayer ? (
+                    <p className="min-w-0 break-words text-xs text-ink-muted" data-testid="settle-joint-payer-tag">
+                      {t('notebook.settle.jointPayerTag', { n: line.share })}
+                    </p>
+                  ) : line.blankPayer ? (
                     <p className="min-w-0 break-words text-xs text-ink-muted">
                       {t('notebook.settle.blankPayerTag', { name: displayPerson(breakdown.person) })}
                     </p>
-                  )}
+                  ) : null}
                 </div>
               ))}
             </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRefTrip, REF_PEOPLE, REF_TODAY } from './mockRefTrip';
+import { ledgerHash } from './refCharts';
 import {
   buildAddHash,
   dayExpenses,
@@ -149,5 +150,19 @@ describe('matchesPerson zero-amount rows (2026-10-29 shares fix)', () => {
     expect(matchesPerson({ hkdAmount: 0, assignedTo: 'A' }, 'A', ['共同', 'A'])).toBe(true);
     expect(matchesPerson({ hkdAmount: 0, assignedTo: '' }, '共同', ['A', 'B'])).toBe(true);
     expect(matchesPerson({ hkdAmount: 0, assignedTo: '' }, 'A', ['A', 'B'])).toBe(false);
+  });
+});
+
+describe('payer filter 共付', () => {
+  it('matches only the 共付 bucket and round-trips the ledger hash', () => {
+    const people = ['共同', 'Oscar', '阿明'];
+    const list = [
+      { id: 'j', payer: '共付', hkdAmount: 20, assignedTo: '共同', store: 'dinner', category: '飲食' },
+      { id: 'o', payer: 'Oscar', hkdAmount: 20, assignedTo: 'Oscar', store: 'ticket', category: '交通' },
+    ];
+    expect(filterExpenses(list, { payer: '共付' }, people).map((e) => e.id)).toEqual(['j']);
+    expect(filterExpenses(list, { payer: 'Oscar' }, people).map((e) => e.id)).toEqual(['o']);
+    const hash = ledgerHash({ payer: '共付' });
+    expect(parseRoute(`#${hash}`).filters.payer).toBe('共付');
   });
 });

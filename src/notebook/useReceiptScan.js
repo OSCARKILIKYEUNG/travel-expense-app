@@ -4,6 +4,7 @@ import { gateFilesBySourceHash, parseQueuedReceipts } from '../components/expens
 import { STRIPE_UI_ENABLED } from '../config/features';
 import i18n from '../i18n';
 import { defaultTime, isValidISODate, parseHHMM } from '../proto/ref/refRules';
+import { isJointPayer, JOINT_PAYER } from '../proto/ref/refShares';
 import { splitBatchByDuplicates, normalizeDate } from '../utils/duplicates';
 import { buildAllowedExpenseCategories } from '../utils/expenseCategories';
 import { isUploadBlocked } from '../utils/planView';
@@ -196,6 +197,8 @@ export function shortScanErrorMessage(rawError, tOrOptions) {
  * - Keeps `defaultDate` (or existing form date) when the AI date is missing.
  * - Keeps `defaultTime(now)` (or existing form time) when the AI time is missing.
  * - Keeps `payer`, `payment`, and `assignedTo` form defaults unless AI supplied them.
+ *   A user-selected payer of '共付' is kept even when the scan names someone else.
+ *   Default payer stays `payerDefault` (never '共付' unless that default was passed in).
  * - Marks `scanned: true` and omits `id` so the form remains an ADD draft.
  *
  * @param {Record<string, any> | null | undefined} realExpense
@@ -262,7 +265,16 @@ export function scanResultToFormFields(
   const fallbackTime = (cur.time && parseHHMM(cur.time)) || defaultTime(now);
   const time = aiTime || fallbackTime;
 
-  const payer = ref.payer || cur.payer || payerDefault || '';
+  const curPayer = String(cur.payer ?? '').trim();
+  const scannedPayer = String(ref.payer ?? '').trim();
+  let payer;
+  if (isJointPayer(curPayer)) {
+    payer = JOINT_PAYER;
+  } else if (isJointPayer(scannedPayer)) {
+    payer = JOINT_PAYER;
+  } else {
+    payer = scannedPayer || curPayer || payerDefault || '';
+  }
   const payment = ref.payment || cur.payment || paymentDefault || 'cash';
 
   const assignedTo =

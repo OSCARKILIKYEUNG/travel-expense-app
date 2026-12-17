@@ -99,6 +99,8 @@ export function hasUnknownParticipant(settlement, participants = []) {
  * Filter trip settlements for Ledger display:
  * - Hidden when category or payment filter is active (non-'全部').
  * - Payer filter: matches when payer === '全部' or s.from === payer.
+ *   payer '共付' is an expense bucket, not a repayment party, so it matches no rows
+ *   (from/to are people). Repayments are not shown in the joint-payer filter.
  * - Person chip: matches when person === '全部' or s.from === person or s.to === person.
  * - Date filter: matches undated or date key.
  * - Search query: matches note, from, or to.
