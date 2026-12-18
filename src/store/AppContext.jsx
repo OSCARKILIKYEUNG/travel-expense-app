@@ -521,7 +521,16 @@ function AppProviderInner({ children, userId }) {
       editedAt: Date.now(),
       hkdAmount: toHome(updated.originalAmount, updated.currency, exchangeRates),
     };
-    setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === withHkd.id ? withHkd : e))));
+    setExpenses((prev) => sortExpenses(prev.map((e) => {
+      if (e.id !== withHkd.id) return e;
+      if (
+        !Object.prototype.hasOwnProperty.call(withHkd, 'excludeFromSplit')
+        && Object.prototype.hasOwnProperty.call(e, 'excludeFromSplit')
+      ) {
+        return { ...withHkd, excludeFromSplit: e.excludeFromSplit === true };
+      }
+      return withHkd;
+    })));
     notify(i18n.t('toast.expenseUpdated'));
   }, [exchangeRates, notify]);
 

@@ -98,7 +98,7 @@ export function toRefExpense(real) {
       : Boolean(real.sourceHash || real.receiptType || real.aiDetectedMarket);
   const items = Array.isArray(real.items) ? real.items : [];
 
-  return {
+  const next = {
     ...real,
     date,
     place,
@@ -109,6 +109,20 @@ export function toRefExpense(real) {
     scanned,
     items,
   };
+  if (Object.prototype.hasOwnProperty.call(real, 'excludeFromSplit')) {
+    next.excludeFromSplit = real.excludeFromSplit === true;
+  }
+  return next;
+}
+
+function resolveExcludeFromSplit(input, base) {
+  if (Object.prototype.hasOwnProperty.call(input, 'excludeFromSplit')) {
+    return input.excludeFromSplit === true;
+  }
+  if (Object.prototype.hasOwnProperty.call(base, 'excludeFromSplit')) {
+    return base.excludeFromSplit === true;
+  }
+  return undefined;
 }
 
 function resolveNumericField(inputVal, baseVal) {
@@ -270,6 +284,13 @@ export function fromRefExpense(ref, { existing } = {}) {
 
   if (!('amount' in base) && 'amount' in merged) {
     delete merged.amount;
+  }
+
+  const excludeFromSplit = resolveExcludeFromSplit(input, base);
+  if (excludeFromSplit === undefined) {
+    delete merged.excludeFromSplit;
+  } else {
+    merged.excludeFromSplit = excludeFromSplit;
   }
 
   return merged;

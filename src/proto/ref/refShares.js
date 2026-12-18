@@ -4,6 +4,16 @@ import { getPartialMatchPersonShareHKD } from '../../utils/personShare';
 /** Canonical stored payer when the expense was paid jointly. Not a person name. */
 export const JOINT_PAYER = '共付';
 
+/**
+ * True only when the expense is flagged out of settlement.
+ * Missing or any non-true value stays in settlement (default false).
+ * Spending totals, charts, and the ledger still count the expense.
+ * @param {{ excludeFromSplit?: boolean }} [expense]
+ */
+export function isExcludedFromSplit(expense) {
+  return expense?.excludeFromSplit === true;
+}
+
 /** True when `payer` is the joint-payer bucket (trimmed). Distinct from blank and 共同. */
 export function isJointPayer(payer) {
   return String(payer ?? '').trim() === JOINT_PAYER;
@@ -171,6 +181,7 @@ export function settlementBreakdown(expenses, people, exchangeRates = null, pers
   }
 
   for (const e of expenses || []) {
+    if (isExcludedFromSplit(e)) continue;
     const id = e?.id;
     const title = String(e?.store ?? e?.title ?? '').trim();
     const date = String(e?.date ?? '').trim();
@@ -259,13 +270,13 @@ export function isExpenseSettled(expenseId, debtor, creditor, settlements) {
 }
 
 /**
- * HKD `debtor` owes `creditor` on one 共付 expense.
+ * Unrounded HKD `debtor` owes `creditor` on one 共付 expense.
  * Net is that person's paidCredits minus personOwed. A zero-net expense
  * (共同 + 共付) yields 0. A negative debtor net is split across creditors
- * in proportion to each creditor's positive net, then rounded.
+ * in proportion to each creditor's positive net.
  * @returns {number}
  */
-function jointShareAmount(expense, people, exchangeRates, debtorName, creditorName) {
+function jointShareExact(expense, people, exchangeRates, debtorName, creditorName) {
   const participants = settlementParticipants(people);
   const credits = paidCredits(expense, participants);
   const owed = personOwed(expense, people, exchangeRates);
@@ -282,7 +293,7 @@ function jointShareAmount(expense, people, exchangeRates, debtorName, creditorNa
   const debtorNet = netOf(debtorName);
   const creditorNet = netOf(creditorName);
   if (!(debtorNet < 0) || !(creditorNet > 0) || !(positive > 0)) return 0;
-  return Math.round((-debtorNet * creditorNet) / positive);
+  return (-debtorNet * creditorNet) / positive;
 }
 
 /**
@@ -290,8 +301,9 @@ function jointShareAmount(expense, people, exchangeRates, debtorName, creditorNa
  * Single payer, including blank / 共同 / unknown fallback: kept only when
  * resolvePayer is the creditor. The amount is the debtor's rounded owed share,
  * and `payer` is the creditor's name.
- * Joint payer (共付): amount is `jointShareAmount`. `payer` is JOINT_PAYER
+ * Joint payer (共付): amount is the rounded joint share. `payer` is JOINT_PAYER
  * so the picker reads 共付, not a person. Net-zero expenses produce no row.
+ * `exactHKD` is the unrounded share; `amountHKD` stays the per-row rounded integer.
  * Expenses without a stable id, or whose rounded amount is under 1 HKD, are skipped.
  * `settled` matches settlements by expenseId + from + to.
  * @returns {Array<{
@@ -321,19 +333,21 @@ export function expenseSharesBetween(
 
   const rows = [];
   for (const expense of expenses || []) {
+    if (isExcludedFromSplit(expense)) continue;
     const expenseId = stableExpenseId(expense);
     if (!expenseId) continue;
     const joint = isJointPayer(expense?.payer);
-    let amountHKD = 0;
+    let exactHKD = 0;
     let payerLabel = creditorName;
     if (joint) {
-      amountHKD = jointShareAmount(expense, people, exchangeRates, debtorName, creditorName);
+      exactHKD = jointShareExact(expense, people, exchangeRates, debtorName, creditorName);
       payerLabel = JOINT_PAYER;
     } else {
       if (resolvePayer(expense, people) !== creditorName) continue;
       const owed = personOwed(expense, people, exchangeRates);
-      amountHKD = Math.round(Number(owed[debtorName]) || 0);
+      exactHKD = Number(owed[debtorName]) || 0;
     }
+    const amountHKD = Math.round(exactHKD);
     if (!(amountHKD > 0)) continue;
     const match = isExpenseSettled(expenseId, debtorName, creditorName, settlements);
     const row = {
@@ -344,6 +358,7 @@ export function expenseSharesBetween(
       payer: payerLabel,
       debtor: debtorName,
       creditor: creditorName,
+      exactHKD,
       amountHKD,
       settled: Boolean(match),
     };
@@ -353,5 +368,496 @@ export function expenseSharesBetween(
     rows.push(row);
   }
   return rows;
+}
+
+/**
+ * Repayments linked to an excluded expense do not move settlement nets.
+ * The ledger row is left untouched. Unlinked repayments still count.
+ * @param {Array} expenses
+ * @param {Array} settlements
+ */
+export function settlementsForMath(expenses, settlements) {
+  const list = Array.isArray(settlements) ? settlements : [];
+  const excluded = new Set();
+  for (const expense of expenses || []) {
+    if (!isExcludedFromSplit(expense)) continue;
+    const id = stableExpenseId(expense);
+    if (id) excluded.add(id);
+  }
+  if (excluded.size === 0) return list;
+  return list.filter((s) => {
+    const id = String(s?.expenseId ?? '').trim();
+    return !id || !excluded.has(id);
+  });
+}
+
+function directionKey(from, to) {
+  return `${from}\0${to}`;
+}
+
+function compareShareDateAsc(a, b) {
+  const da = a?.dateKey || '';
+  const db = b?.dateKey || '';
+  if (da !== db) {
+    if (!da) return 1;
+    if (!db) return -1;
+    return da < db ? -1 : 1;
+  }
+  return String(a?.expenseId ?? '').localeCompare(String(b?.expenseId ?? ''), 'en');
+}
+
+function compareShareDateDesc(a, b) {
+  const da = a?.dateKey || '';
+  const db = b?.dateKey || '';
+  if (da !== db) {
+    if (!da) return 1;
+    if (!db) return -1;
+    return da < db ? 1 : -1;
+  }
+  const id = String(a?.expenseId ?? '').localeCompare(String(b?.expenseId ?? ''), 'en');
+  if (id !== 0) return id;
+  return String(a?.key ?? '').localeCompare(String(b?.key ?? ''), 'en');
+}
+
+function roundMoney(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return 0;
+  return Math.round(v);
+}
+
+function shareExact(share) {
+  const exact = Number(share?.exactHKD);
+  if (Number.isFinite(exact)) return exact;
+  return Number(share?.amountHKD) || 0;
+}
+
+/** Floor that treats binary-dust values as the integer they already are. */
+function floorMoney(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  const nearest = Math.round(v);
+  if (Math.abs(v - nearest) < 1e-6) return Math.max(0, nearest);
+  return Math.max(0, Math.floor(v + 1e-9));
+}
+
+/**
+ * Integer nets implied by the same greedy rounding `settleUp` prints in the headline.
+ * @param {Array<{ person: string, net: number }>} settleRows
+ * @param {string[]} participants
+ */
+function impliedHeadlineNets(settleRows, participants) {
+  const raw = Object.fromEntries(participants.map((person) => [person, 0]));
+  for (const row of settleRows || []) {
+    const person = String(row?.person ?? '').trim();
+    if (person in raw) raw[person] = Number(row.net) || 0;
+  }
+  const target = Object.fromEntries(participants.map((person) => [person, 0]));
+  for (const tr of greedyNetTransfers(raw, participants)) {
+    if (!(tr.from in target) || !(tr.to in target)) continue;
+    target[tr.from] -= tr.amount;
+    target[tr.to] += tr.amount;
+  }
+  return target;
+}
+
+function signedNets(rows, participants) {
+  const nets = Object.fromEntries(participants.map((person) => [person, 0]));
+  for (const row of rows || []) {
+    const debtor = String(row?.debtor ?? '').trim();
+    const creditor = String(row?.creditor ?? '').trim();
+    if (!(debtor in nets) || !(creditor in nets)) continue;
+    const amount = roundMoney(row?.amountHKD);
+    nets[debtor] -= amount;
+    nets[creditor] += amount;
+  }
+  return nets;
+}
+
+function netsMatchTarget(rows, target, participants) {
+  const nets = signedNets(rows, participants);
+  return participants.every((person) => (nets[person] || 0) === (target[person] || 0));
+}
+
+/**
+ * Give each pending row an integer near its exact amount so the signed sums
+ * match the headline nets. Largest fractional parts receive the extra dollar,
+ * ties broken by date then id (oldest first). At most +1 above the floor.
+ * @returns {boolean} false when no such assignment exists
+ */
+function distributeLargestRemainder(rows, target, participants) {
+  const items = rows.map((row) => {
+    const exact = shareExact(row);
+    row.exactHKD = exact;
+    const base = floorMoney(exact);
+    const frac = Math.abs(exact - base) < 1e-6 ? 0 : exact - base;
+    row.amountHKD = base;
+    return { row, base, frac, bumped: false };
+  });
+
+  const gap = { ...target };
+  const current = signedNets(rows, participants);
+  for (const person of participants) gap[person] = (target[person] || 0) - (current[person] || 0);
+
+  const cleared = () => participants.every((person) => gap[person] === 0);
+  for (let step = 0; step < items.length && !cleared(); step += 1) {
+    let receiver = null;
+    let payer = null;
+    for (const person of participants) {
+      if (gap[person] > 0 && (receiver == null || gap[person] > gap[receiver])) receiver = person;
+      if (gap[person] < 0 && (payer == null || gap[person] < gap[payer])) payer = person;
+    }
+    if (receiver == null || payer == null) break;
+    const candidates = items.filter((item) => (
+      !item.bumped
+      && item.row.debtor === payer
+      && item.row.creditor === receiver
+    ));
+    candidates.sort((a, b) => {
+      if (Math.abs(b.frac - a.frac) > 1e-9) return b.frac - a.frac;
+      const byDate = compareShareDateAsc(a.row, b.row);
+      if (byDate !== 0) return byDate;
+      const byDebtor = String(a.row.debtor).localeCompare(String(b.row.debtor), 'en');
+      if (byDebtor !== 0) return byDebtor;
+      return String(a.row.creditor).localeCompare(String(b.row.creditor), 'en');
+    });
+    const pick = candidates[0];
+    if (!pick) break;
+    pick.bumped = true;
+    pick.row.amountHKD = pick.base + 1;
+    gap[payer] += 1;
+    gap[receiver] -= 1;
+  }
+
+  if (!cleared()) {
+    for (const item of items) item.row.amountHKD = roundMoney(item.row.exactHKD);
+    return netsMatchTarget(rows, target, participants);
+  }
+  return true;
+}
+
+function assignPendingDisplayAmounts(pending, participants, settleRows) {
+  for (const row of pending) {
+    const exact = shareExact(row);
+    row.exactHKD = exact;
+    row.amountHKD = exact;
+  }
+  const canReconcile = Array.isArray(settleRows) && settleRows.length > 0 && participants.length > 0;
+  if (!canReconcile) {
+    for (const row of pending) row.amountHKD = roundMoney(row.exactHKD);
+    return true;
+  }
+  return distributeLargestRemainder(pending, impliedHeadlineNets(settleRows, participants), participants);
+}
+
+/**
+ * Greedy net transfers. Same rounding rule as `settleUp`.
+ * @param {Record<string, number>} nets
+ * @param {string[]} order
+ */
+export function greedyNetTransfers(nets, order) {
+  const people = Array.isArray(order) ? order : [];
+  const debtors = people
+    .map((person, index) => ({ person, rem: -(Number(nets?.[person]) || 0), order: index }))
+    .filter((d) => d.rem > 1e-9);
+  const creditors = people
+    .map((person, index) => ({ person, rem: Number(nets?.[person]) || 0, order: index }))
+    .filter((c) => c.rem > 1e-9);
+  const transfers = [];
+  while (debtors.length > 0 && creditors.length > 0) {
+    debtors.sort((a, b) => (Math.abs(b.rem - a.rem) > 1e-9 ? b.rem - a.rem : a.order - b.order));
+    creditors.sort((a, b) => (Math.abs(b.rem - a.rem) > 1e-9 ? b.rem - a.rem : a.order - b.order));
+    const debtor = debtors[0];
+    const creditor = creditors[0];
+    const matched = Math.min(debtor.rem, creditor.rem);
+    const rounded = Math.round(matched);
+    if (rounded >= 1) {
+      transfers.push({ from: debtor.person, to: creditor.person, amount: rounded });
+    }
+    debtor.rem -= matched;
+    creditor.rem -= matched;
+    if (debtor.rem <= 1e-9) debtors.shift();
+    if (creditor.rem <= 1e-9) creditors.shift();
+  }
+  return transfers;
+}
+
+/**
+ * Net transfers implied by the pending rows (expense shares, repayment credits, adjustments).
+ * @param {Array} pending
+ * @param {string[]} people
+ */
+export function transfersForPending(pending, people) {
+  const participants = settlementParticipants(people);
+  const nets = {};
+  for (const person of participants) nets[person] = 0;
+  for (const row of pending || []) {
+    const debtor = String(row?.debtor ?? '').trim();
+    const creditor = String(row?.creditor ?? '').trim();
+    if (!debtor || !creditor || !(debtor in nets) || !(creditor in nets)) continue;
+    const amount = Number(row?.amountHKD) || 0;
+    nets[debtor] -= amount;
+    nets[creditor] += amount;
+  }
+  return greedyNetTransfers(nets, participants);
+}
+
+function collectPairShares(expenses, people, exchangeRates, settlements) {
+  const participants = settlementParticipants(people);
+  const shares = [];
+  for (const debtor of participants) {
+    for (const creditor of participants) {
+      if (debtor === creditor) continue;
+      shares.push(
+        ...expenseSharesBetween(expenses, people, exchangeRates, debtor, creditor, settlements),
+      );
+    }
+  }
+  return { participants, shares };
+}
+
+function expenseTitle(expense) {
+  return String(expense?.store ?? expense?.title ?? '').trim();
+}
+
+/**
+ * Pending obligations and handled rows for the settlement card.
+ *
+ * Unlinked repayments (no expenseId — the whole-balance 「標記已還」 record)
+ * are applied to open shares of the same from→to, oldest date first.
+ * A share they fully cover leaves the pending list and is handled as paid.
+ * A partial cover stays pending at the remaining amount.
+ * Money left over (or paid to someone who is not the creditor of an open share)
+ * stays on the list as a credit row in the reverse direction, so the pending
+ * list plus recorded repayments still nets to `settleUp`.
+ *
+ * Linked repayments reduce that expense's share. When the linked sum covers
+ * the share (or leaves less than 1 HKD), the row is handled as paid.
+ * Pass `settleRows` from `settleUp` so each pending row's integer amount is
+ * chosen with largest-remainder: the signed sum of expense rows and unlinked
+ * credit rows matches the headline transfer nets. No synthetic adjustment row.
+ *
+ * @param {Array} expenses
+ * @param {string[]} people
+ * @param {Record<string, number> | null} [exchangeRates]
+ * @param {Array} [settlements]
+ * @param {Array<{ person: string, net: number }>} [settleRows]
+ */
+export function buildSettlementBoard(
+  expenses,
+  people,
+  exchangeRates = null,
+  settlements = [],
+  settleRows = null,
+) {
+  const list = Array.isArray(expenses) ? expenses : [];
+  const mathSettlements = settlementsForMath(list, settlements);
+  const { participants, shares } = collectPairShares(list, people, exchangeRates, mathSettlements);
+  const known = new Set(participants);
+
+  const linkedByKey = new Map();
+  const unlinkedPools = new Map();
+  for (const s of mathSettlements) {
+    const from = String(s?.from ?? '').trim();
+    const to = String(s?.to ?? '').trim();
+    const amt = Number(s?.hkdAmount) || 0;
+    if (!from || !to || from === to || !known.has(from) || !known.has(to)) continue;
+    if (!Number.isFinite(amt) || amt <= 0) continue;
+    const expenseId = String(s?.expenseId ?? '').trim();
+    if (expenseId) {
+      const key = `${expenseId}\0${from}\0${to}`;
+      linkedByKey.set(key, (linkedByKey.get(key) || 0) + amt);
+    } else {
+      const key = directionKey(from, to);
+      unlinkedPools.set(key, (unlinkedPools.get(key) || 0) + amt);
+    }
+  }
+
+  const openByDir = new Map();
+  const handled = [];
+
+  for (const share of shares) {
+    const exact = shareExact(share);
+    const linked = linkedByKey.get(`${share.expenseId}\0${share.debtor}\0${share.creditor}`) || 0;
+    const remaining = exact - linked;
+    // A recorded payment that leaves under 1 HKD closes the row. The leftover
+    // fraction is absorbed by other rows' display amounts, not a new line.
+    if (linked > 1e-9 && remaining < 1 - 1e-9) {
+      handled.push({
+        key: `settled:${share.expenseId}:${share.debtor}:${share.creditor}`,
+        expenseId: share.expenseId,
+        kind: 'settled',
+        title: share.title,
+        dateKey: share.dateKey,
+        amountHKD: linked >= 1 ? roundMoney(linked) : roundMoney(share.amountHKD),
+        debtor: share.debtor,
+        creditor: share.creditor,
+        payer: share.payer,
+        expense: share.expense,
+      });
+      const surplus = linked - exact;
+      if (surplus >= 1 - 1e-9) {
+        const key = directionKey(share.debtor, share.creditor);
+        unlinkedPools.set(key, (unlinkedPools.get(key) || 0) + surplus);
+      }
+    } else if (remaining >= 0.5 - 1e-9) {
+      const dir = directionKey(share.debtor, share.creditor);
+      const bucket = openByDir.get(dir) || [];
+      bucket.push({
+        ...share,
+        exactHKD: remaining,
+        amountHKD: remaining,
+        originalAmountHKD: share.amountHKD,
+        kind: 'expense',
+      });
+      openByDir.set(dir, bucket);
+    }
+  }
+
+  const pending = [];
+  for (const [dir, bucket] of openByDir) {
+    let pool = Number(unlinkedPools.get(dir)) || 0;
+    unlinkedPools.delete(dir);
+    const ordered = [...bucket].sort(compareShareDateAsc);
+    for (const share of ordered) {
+      const exact = shareExact(share);
+      if (pool > 1e-9 && pool >= exact - 1e-9) {
+        pool = Math.abs(pool - exact) < 1e-9 ? 0 : pool - exact;
+        handled.push({
+          key: `covered:${share.expenseId}:${share.debtor}:${share.creditor}`,
+          expenseId: share.expenseId,
+          kind: 'covered',
+          title: share.title,
+          dateKey: share.dateKey,
+          amountHKD: share.originalAmountHKD ?? roundMoney(exact),
+          debtor: share.debtor,
+          creditor: share.creditor,
+          payer: share.payer,
+          expense: share.expense,
+        });
+      } else if (pool > 1e-9) {
+        const left = exact - pool;
+        pool = 0;
+        if (left >= 0.5 - 1e-9) {
+          pending.push({ ...share, exactHKD: left, amountHKD: left, kind: 'expense' });
+        } else {
+          handled.push({
+            key: `covered:${share.expenseId}:${share.debtor}:${share.creditor}`,
+            expenseId: share.expenseId,
+            kind: 'covered',
+            title: share.title,
+            dateKey: share.dateKey,
+            amountHKD: share.originalAmountHKD ?? roundMoney(exact),
+            debtor: share.debtor,
+            creditor: share.creditor,
+            payer: share.payer,
+            expense: share.expense,
+          });
+        }
+      } else if (exact >= 0.5 - 1e-9) {
+        pending.push({ ...share, exactHKD: exact, amountHKD: exact, kind: 'expense' });
+      }
+    }
+    if (pool >= 0.5 - 1e-9) {
+      const [from, to] = dir.split('\0');
+      pending.push({
+        kind: 'credit',
+        key: `credit:${to}:${from}`,
+        expenseId: '',
+        debtor: to,
+        creditor: from,
+        exactHKD: pool,
+        amountHKD: pool,
+        title: '',
+        dateKey: '',
+        payer: '',
+      });
+    }
+  }
+
+  for (const [dir, rawPool] of unlinkedPools) {
+    const pool = Number(rawPool) || 0;
+    if (pool < 0.5 - 1e-9) continue;
+    const [from, to] = dir.split('\0');
+    pending.push({
+      kind: 'credit',
+      key: `credit:${to}:${from}`,
+      expenseId: '',
+      debtor: to,
+      creditor: from,
+      exactHKD: pool,
+      amountHKD: pool,
+      title: '',
+      dateKey: '',
+      payer: '',
+    });
+  }
+
+  for (let index = 0; index < list.length; index += 1) {
+    const expense = list[index];
+    if (!isExcludedFromSplit(expense)) continue;
+    const expenseId = stableExpenseId(expense);
+    handled.push({
+      key: expenseId ? `excluded:${expenseId}` : `excluded:idx:${index}`,
+      expenseId,
+      kind: 'excluded',
+      title: expenseTitle(expense),
+      dateKey: expenseShareDateKey(expense),
+      amountHKD: Number(expense?.hkdAmount) || 0,
+      expense,
+    });
+  }
+
+  const mentioned = new Set();
+  for (const row of handled) {
+    if (row.expenseId) mentioned.add(String(row.expenseId));
+  }
+  for (const row of pending) {
+    if (row.expenseId) mentioned.add(String(row.expenseId));
+  }
+  for (const expense of list) {
+    if (!isJointPayer(expense?.payer) || isExcludedFromSplit(expense)) continue;
+    const expenseId = stableExpenseId(expense);
+    if (!expenseId || mentioned.has(expenseId)) continue;
+    handled.push({
+      key: `joint:${expenseId}`,
+      expenseId,
+      kind: 'joint-zero',
+      title: expenseTitle(expense),
+      dateKey: expenseShareDateKey(expense),
+      amountHKD: Number(expense?.hkdAmount) || 0,
+      payer: JOINT_PAYER,
+      expense,
+    });
+  }
+
+  const reconciled = assignPendingDisplayAmounts(pending, participants, settleRows);
+  for (let index = pending.length - 1; index >= 0; index -= 1) {
+    if (!(pending[index].amountHKD >= 1)) pending.splice(index, 1);
+  }
+
+  const rank = (row) => (row.kind === 'expense' ? 0 : row.kind === 'credit' ? 1 : 2);
+  pending.sort((a, b) => {
+    const byKind = rank(a) - rank(b);
+    if (byKind !== 0) return byKind;
+    return compareShareDateDesc(a, b);
+  });
+  handled.sort(compareShareDateDesc);
+
+  const expenseCounts = new Map();
+  for (const row of pending) {
+    if (row.kind !== 'expense' || !row.expenseId) continue;
+    expenseCounts.set(row.expenseId, (expenseCounts.get(row.expenseId) || 0) + 1);
+  }
+  for (const row of pending) {
+    if (row.kind === 'credit') {
+      row.rowId = `repay-${row.debtor}-${row.creditor}`;
+    } else if ((expenseCounts.get(row.expenseId) || 0) > 1) {
+      row.rowId = `${row.expenseId}-${row.debtor}-${row.creditor}`;
+    } else {
+      row.rowId = String(row.expenseId);
+    }
+  }
+
+  return { pending, handled, reconciled };
 }
 

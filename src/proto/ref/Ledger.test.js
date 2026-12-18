@@ -195,7 +195,7 @@ describe('ChartsView settlement breakdown sheet', () => {
     );
 
     expect(screen.queryByTestId('settle-sheet')).toBeNull();
-    fireEvent.click(screen.getByTestId('chart-person-A'));
+    fireEvent.click(screen.getByTestId('settle-person-A'));
     expect(onOpenLedger).not.toHaveBeenCalled();
 
     const sheet = screen.getByTestId('settle-sheet');
@@ -1326,7 +1326,7 @@ describe('joint payer form, ledger filter, and settle tag', () => {
         onOpenLedger: () => {},
       })),
     );
-    fireEvent.click(screen.getByTestId('chart-person-Oscar'));
+    fireEvent.click(screen.getByTestId('settle-person-Oscar'));
     const tag = screen.getByTestId('settle-joint-payer-tag');
     expect(tag.textContent).toBe('共付 ÷2');
     expect(screen.getByTestId('settle-sheet').textContent).not.toContain('未填付款人');

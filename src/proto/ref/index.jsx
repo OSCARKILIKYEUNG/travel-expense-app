@@ -388,6 +388,20 @@ export default function RefProto({ onRequestScan, scanState, scanDraft } = {}) {
         today={today}
         onOpenDay={(iso) => openDay(iso, 'expenses')}
         onOpenLedger={(f) => go(ledgerHash(f))}
+        onSetExcludeFromSplit={(expenseId, flag) => {
+          const apply = (next) => {
+            updateActiveTrip((current) => ({
+              ...current,
+              expenses: (current.expenses || []).map((expense) => (
+                String(expense?.id) === String(expenseId)
+                  ? { ...expense, excludeFromSplit: next }
+                  : expense
+              )),
+            }));
+          };
+          apply(flag === true);
+          showToast(flag === true ? '已設為不用分帳' : '已重新加入分帳', () => apply(flag !== true));
+        }}
       />
     );
   } else if (route.screen === 'settings') {

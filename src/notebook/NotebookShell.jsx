@@ -398,6 +398,15 @@ export default function NotebookShell() {
     [currentTripId, updateSettlement],
   );
 
+  const handleSetExcludeFromSplit = useCallback((expenseId, excludeFromSplit) => {
+    const flag = excludeFromSplit === true;
+    setExpenses((prev) => (prev || []).map((expense) => (
+      String(expense?.id) === String(expenseId)
+        ? { ...expense, excludeFromSplit: flag }
+        : expense
+    )));
+  }, [setExpenses]);
+
   const handleRemoveSettlement = useCallback(
     (id) => {
       if (!currentTripId) return false;
@@ -455,6 +464,7 @@ export default function NotebookShell() {
       onAddSettlement={handleAddSettlement}
       onUpdateSettlement={handleUpdateSettlement}
       onRemoveSettlement={handleRemoveSettlement}
+      onSetExcludeFromSplit={handleSetExcludeFromSplit}
       onSaveRate={handleSaveRate}
       uiLanguage={uiLanguage}
       onChangeUiLanguage={handleChangeUiLanguage}

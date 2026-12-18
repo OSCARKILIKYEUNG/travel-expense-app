@@ -439,4 +439,16 @@ describe('loginCoverId sync roundtrip', () => {
     ]);
     expect(db.rows.get(USER).app_settings.loginCoverId).toBe('tokyo');
   });
+
+  it('upserts excludeFromSplit inside trips_data and leaves expenses without the key untouched', async () => {
+    seedRow();
+    const device = await makeDevice();
+    await device.boot();
+    await device.addExpense({ id: 'left-out', amount: 20, excludeFromSplit: true });
+    const saved = await device.save();
+    expect(saved.status).toBe('saved');
+    const expenses = db.rows.get(USER).trips_data.trips[0].expenses;
+    expect(expenses.find((expense) => expense.id === 'left-out').excludeFromSplit).toBe(true);
+    expect(expenses.find((expense) => expense.id === 'base').excludeFromSplit).toBeUndefined();
+  });
 });

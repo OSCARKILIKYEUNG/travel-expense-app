@@ -264,6 +264,11 @@ export default function ExpenseCard({
                   {t('notebook.addForm.jointPayer')}
                 </p>
               )}
+              {expense.excludeFromSplit === true && (
+                <p data-testid="expense-exclude-split" className="meta-quiet mt-0.5 text-xs text-ink-muted">
+                  {t('notebook.expenseCard.excludeFromSplit')}
+                </p>
+              )}
             </div>
 
             <div className="expense-amt-col flex shrink-0 flex-col items-end text-right font-display tabular-nums">

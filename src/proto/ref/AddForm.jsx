@@ -83,6 +83,7 @@ export default function AddForm({
         taxRefund: initial.taxRefund ? String(initial.taxRefund) : '',
         discount: initial.discount ? String(initial.discount) : '',
         note: initial.note || '',
+        excludeFromSplit: initial.excludeFromSplit === true,
       };
     }
     const baseForm = {
@@ -102,6 +103,7 @@ export default function AddForm({
       discount: '',
       note: '',
       scanned: false,
+      excludeFromSplit: false,
     };
     if (activeDraft) {
       return scanResultToFormFields(activeDraft, {
@@ -316,6 +318,7 @@ export default function AddForm({
       time: f.time || '',
       payer: isJointPayer(f.payer) ? JOINT_PAYER : f.payer,
       payment: f.payment,
+      excludeFromSplit: f.excludeFromSplit === true,
     };
     if (committed.dirty) payload.items = committed.items;
     if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
@@ -619,6 +622,24 @@ export default function AddForm({
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {(payers.length >= 2 || f.excludeFromSplit === true) && (
+          <div className="flex min-w-0 items-center">
+            <button
+              type="button"
+              data-testid="exclude-from-split-toggle"
+              aria-pressed={f.excludeFromSplit === true}
+              onClick={() => setF((s) => ({ ...s, excludeFromSplit: s.excludeFromSplit !== true }))}
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm border px-3 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                f.excludeFromSplit === true
+                  ? 'border-ink-soft bg-tape-navy text-paper'
+                  : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+              }`}
+            >
+              {t('notebook.addForm.excludeFromSplit')}
+            </button>
           </div>
         )}
 

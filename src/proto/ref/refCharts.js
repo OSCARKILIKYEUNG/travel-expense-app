@@ -2,7 +2,14 @@ import { addDays } from '../shared/dates';
 import { normalizePayment } from '../../adapters/refDataAdapter';
 import { expenseDateKey, sortExpenses } from '../../utils/date';
 import { REF_CATEGORIES } from './mockRefTrip';
-import { expenseAllocation, paidCredits, personOwed, settlementParticipants } from './refShares';
+import {
+  expenseAllocation,
+  isExcludedFromSplit,
+  paidCredits,
+  personOwed,
+  settlementParticipants,
+  settlementsForMath,
+} from './refShares';
 
 function diffDays(fromIso, toIso) {
   const [y1, m1, d1] = String(fromIso).split('-').map(Number);
@@ -271,6 +278,8 @@ export function topExpenses(expenses, n = 5) {
  * Optional `settlements` (已還錢) adjust net: net = paid − owed + repaid − received.
  * Settlements whose from/to are not participants are ignored. One-person / empty people
  * lists ignore settlements (same shape as today).
+ * Expenses with `excludeFromSplit === true` contribute 0 paid, 0 owed, and 0 debt.
+ * A repayment linked to one of those expenses is ignored here (the ledger row stays).
  * @param {Array} expenses
  * @param {string[]} people
  * @param {Record<string, number> | null} [exchangeRates]
@@ -290,6 +299,7 @@ export function settleUp(expenses, people, exchangeRates = null, settlements = [
   }
 
   for (const e of expenses || []) {
+    if (isExcludedFromSplit(e)) continue;
     const credits = paidCredits(e, participants);
     for (const credit of credits) {
       if (ledger[credit.person]) ledger[credit.person].paid += credit.amount;
@@ -301,10 +311,12 @@ export function settleUp(expenses, people, exchangeRates = null, settlements = [
     }
   }
 
+  const activeSettlements = settlementsForMath(expenses, settlements);
+
   // One-person trips keep expense nets only; repayments need ≥2 participants.
-  if (participants.length >= 2 && Array.isArray(settlements) && settlements.length > 0) {
+  if (participants.length >= 2 && activeSettlements.length > 0) {
     const known = new Set(participants);
-    for (const s of settlements) {
+    for (const s of activeSettlements) {
       const from = String(s?.from ?? '').trim();
       const to = String(s?.to ?? '').trim();
       if (!from || !to || !known.has(from) || !known.has(to)) continue;

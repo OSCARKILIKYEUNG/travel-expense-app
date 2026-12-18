@@ -7,6 +7,7 @@ import i18n from '../../i18n';
 import zhTW from '../../locales/zh-TW.json';
 import NotebookApp from '../../notebook/NotebookApp';
 import SettingsView from '../../notebook/SettingsView';
+import AddForm from './AddForm';
 import ChartsView from './ChartsView';
 import Ledger from './Ledger';
 
@@ -70,7 +71,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     );
 
     const markBtn = screen.getByTestId('settle-mark-repaid');
-    expect(markBtn.textContent).toBe('標記已還');
+    expect(markBtn.textContent).toBe('全部標記已還');
     fireEvent.click(markBtn);
 
     expect(addSpy).toHaveBeenCalledTimes(1);
@@ -102,8 +103,8 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     expect(screen. getByText(/A 應還 B HKD \$300/)).toBeTruthy();
     fireEvent.click(screen.getByTestId('settle-mark-repaid'));
 
-    expect(screen.getByTestId('chart-person-A').textContent).toContain('已結清');
-    expect(screen.getByTestId('chart-person-B').textContent).toContain('已結清');
+    expect(screen.getByTestId('settle-all-clear').textContent).toContain('全部已結清');
+    expect(screen.queryByTestId('settle-pending-row-e1')).toBeNull();
     expect(screen.queryByTestId('settle-mark-repaid')).toBeNull();
 
     const toast = screen.getByTestId('toast');
@@ -115,7 +116,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     expect(screen.getByText(/A 應還 B HKD \$300/)).toBeTruthy();
   });
 
-  it('Charts: 選擇單筆付清 opens the picker and settling a row calls add with expenseId and the share', async () => {
+  it('Charts: inline pending rows mark one expense paid and leave settled rows in collapsed 已處理', async () => {
     await i18n.changeLanguage('zh-TW');
     const trip = createTwoPersonTrip({
       expenses: [
@@ -191,39 +192,32 @@ describe('PR-repay-2: Settlement repayment UI', () => {
       ),
     );
 
-    const entry = screen.getByTestId('settle-one-expense');
-    expect(entry.textContent).toBe('選擇單筆付清');
-    expect(entry.className).toContain('min-h-11');
-    expect(entry.className).toContain('min-w-11');
-    expect(entry.className).not.toContain('border');
-    expect(screen.queryByTestId('settle-expense-sheet')).toBeNull();
+    const card = screen.getByTestId('settle-card');
+    expect(card.textContent).toContain('A 應還 B HKD $732');
+    const pendingIds = screen.getAllByTestId(/settle-pending-row-/).map((row) => row.getAttribute('data-testid'));
+    expect(pendingIds).toEqual(['settle-pending-row-sushi', 'settle-pending-row-tea']);
+    const sushi = screen.getByTestId('settle-pending-row-sushi');
+    expect(sushi.textContent).toContain('壽司晚餐');
+    expect(sushi.textContent).toContain('A 應還 B');
+    expect(sushi.textContent).toContain('B 付款');
+    expect(sushi.textContent).toContain('HKD $772');
+    expect(screen.getByTestId('settle-pending-row-tea').textContent).toContain('B 應還 A');
+    expect(screen.queryByTestId('settle-handled-list')).toBeNull();
 
-    fireEvent.click(entry);
-    const sheet = screen.getByTestId('settle-expense-sheet');
-    expect(sheet.getAttribute('role')).toBe('dialog');
-    expect(sheet.getAttribute('aria-modal')).toBe('true');
-    expect(sheet.textContent).toContain('選擇已付清的一筆');
-    expect(sheet.textContent).toContain('A → B');
-    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('A 應還 B');
-    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('壽司晚餐');
-    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('10/21 · B 付款');
-    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('HKD $772');
-    expect(within(sheet).getByTestId('settle-expense-forward').textContent).toContain('標記已付清');
-    const settledRow = within(sheet).getByTestId('settle-expense-row-coffee');
-    expect(settledRow.textContent).toContain('已付清');
-    expect(settledRow.disabled).toBe(true);
-    expect(within(sheet).getByTestId('settle-expense-back').textContent).toContain('B 應還 A');
-    expect(within(sheet).getByTestId('settle-expense-back').textContent).toContain('HKD $40');
+    const paid = screen.getByTestId('settle-pending-paid-sushi');
+    const exclude = screen.getByTestId('settle-pending-exclude-sushi');
+    expect(paid.className).toContain('min-h-11');
+    expect(exclude.className).toContain('min-h-11');
+    expect(paid.textContent).toBe('已付清');
+    expect(exclude.textContent).toBe('不用分');
 
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByTestId('settle-expense-sheet')).toBeNull();
+    const toggle = screen.getByTestId('settle-handled-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('已處理 (1)');
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('settle-handled-list').textContent).toContain('咖啡 · 已付清 HKD $50');
 
-    fireEvent.click(screen.getByTestId('settle-one-expense'));
-    const reopened = screen.getByTestId('settle-expense-sheet');
-    fireEvent.click(within(reopened).getByTestId('settle-expense-row-coffee'));
-    expect(addSpy).not.toHaveBeenCalled();
-    fireEvent.click(within(reopened).getByTestId('settle-expense-row-sushi'));
-
+    fireEvent.click(paid);
     expect(addSpy).toHaveBeenCalledTimes(1);
     expect(addSpy).toHaveBeenCalledWith({
       from: 'A',
@@ -236,7 +230,6 @@ describe('PR-repay-2: Settlement repayment UI', () => {
       note: '已付清：壽司晚餐（10/21）',
       expenseId: 'sushi',
     });
-    expect(screen.queryByTestId('settle-expense-sheet')).toBeNull();
   });
 
   it('Ledger shows a linked repayment through its paid-off note', async () => {
@@ -300,7 +293,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
       ),
     );
 
-    fireEvent.click(screen.getByTestId('chart-person-A'));
+    fireEvent.click(screen.getByTestId('settle-person-A'));
     const sheet = screen.getByTestId('settle-sheet');
     const repaySection = within(sheet).getByTestId('settle-sheet-repayments');
     expect(repaySection.textContent).toContain('尚欠 HKD $300');
@@ -418,7 +411,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     );
 
     expect(screen.queryByTestId('settle-mark-repaid')).toBeNull();
-    fireEvent.click(screen.getByTestId('chart-person-A'));
+    fireEvent.click(screen.getByTestId('settle-person-A'));
     const sheet = screen.getByTestId('settle-sheet');
     expect(within(sheet).queryByTestId('repayment-form')).toBeNull();
     unmount();
@@ -542,14 +535,13 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     expect(chartsPage.textContent).toContain('Food & drink');
     expect(chartsPage.textContent).toContain('Shared');
     expect(chartsPage.textContent).toContain('Settle up');
-    expect(chartsPage.textContent).toContain('Oscar paid HKD $0 · owes HKD $300');
     expect(chartsPage.textContent).toContain('Oscar owes Ming HKD $300');
-    expect(chartsPage.textContent).toContain('Mark repaid');
-    expect(chartsPage.textContent).toContain('Shared costs split evenly by Oscar, Ming');
+    expect(chartsPage.textContent).toContain('Mark all repaid');
+    expect(chartsPage.textContent).toContain('Paid by Ming');
     expect(chartsPage.textContent).not.toMatch(/[\u3400-\u9fff]/);
 
     // Open settle sheet in EN and verify no CJK characters either
-    fireEvent.click(screen.getByTestId('chart-person-Oscar'));
+    fireEvent.click(screen.getByTestId('settle-person-Oscar'));
     const sheet = screen.getByTestId('settle-sheet');
     expect(sheet.textContent).toContain("Oscar's split");
     expect(sheet.textContent).toContain('Record repayment');
@@ -598,7 +590,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     expect(markBtn.className).toContain('min-h-11');
     expect(markBtn.className).toContain('min-w-11');
 
-    fireEvent.click(screen.getByTestId('chart-person-A'));
+    fireEvent.click(screen.getByTestId('settle-person-A'));
     const sheet = screen.getByTestId('settle-sheet');
     expect(within(sheet).getByTestId('repayment-save').className).toContain('min-h-11');
     expect(within(sheet).getByTestId('repayment-save').className).toContain('min-w-11');
@@ -680,5 +672,164 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     fireEvent.click(within(sheet).getByTestId('repayment-save'));
     const toast = screen.getByTestId('toast');
     expect(toast.textContent).toContain('已記錄 A 還 B TWD $400');
+  });
+
+  it('sets 不用分 from the pending row, restores it, and shows 已還 / 已收 on the personal sheet', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const trip = createTwoPersonTrip();
+    const { unmount } = render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(NotebookApp, {
+          trip,
+          today: '2026-10-22',
+          initialHash: '#charts',
+        }),
+      ),
+    );
+
+    fireEvent.click(screen.getByTestId('settle-pending-exclude-e1'));
+    expect(screen.getByTestId('toast').textContent).toContain('已設為不用分帳');
+    expect(screen.queryByTestId('settle-pending-row-e1')).toBeNull();
+    expect(screen.getByTestId('settle-all-clear').textContent).toContain('全部已結清');
+    fireEvent.click(screen.getByTestId('toast-undo'));
+    expect(screen.getByTestId('settle-pending-row-e1')).toBeTruthy();
+    unmount();
+
+    const excluded = createTwoPersonTrip({
+      expenses: [{ ...trip.expenses[0], excludeFromSplit: true }],
+    });
+    const restored = render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(NotebookApp, {
+          trip: excluded,
+          today: '2026-10-22',
+          initialHash: '#charts',
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByTestId('settle-handled-toggle'));
+    expect(screen.getByTestId('settle-handled-list').textContent).toContain('不用分帳');
+    expect(screen.getByTestId('settle-restore-e1').textContent).toBe('重新分帳');
+    fireEvent.click(screen.getByTestId('settle-restore-e1'));
+    expect(screen.getByTestId('toast').textContent).toContain('已重新加入分帳');
+    expect(screen.getByTestId('settle-pending-row-e1')).toBeTruthy();
+    restored.unmount();
+
+    const repaidTrip = createTwoPersonTrip({
+      settlements: [{
+        id: 'stl-part',
+        tripId: 'trip-repay-test',
+        from: 'A',
+        to: 'B',
+        amount: 100,
+        currency: 'HKD',
+        hkdAmount: 100,
+        rate: 1,
+        date: '2026-10-22',
+        note: '',
+      }],
+    });
+    render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ChartsView, {
+          trip: repaidTrip,
+          today: '2026-10-22',
+          onOpenDay: () => {},
+          onOpenLedger: () => {},
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByTestId('settle-person-A'));
+    const sheetA = screen.getByTestId('settle-sheet');
+    const formulaA = within(sheetA).getByTestId('settle-sheet-formula');
+    const titleA = within(sheetA).getByRole('heading', { level: 2 });
+    expect(titleA.compareDocumentPosition(formulaA) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      formulaA.compareDocumentPosition(within(sheetA).getByTestId('settle-sheet-repayments'))
+      & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(sheetA).getByTestId('settle-sheet-repaid').textContent).toContain('已還');
+    expect(within(sheetA).getByTestId('settle-sheet-repaid').textContent).toContain('HKD $100');
+    expect(within(sheetA).queryByTestId('settle-sheet-received')).toBeNull();
+    expect(within(sheetA).getByTestId('settle-sheet-balance').textContent).toContain('−HKD $200');
+    expect(sheetA.textContent).toContain('結餘 = 已支付 − 應付 + 已還 − 已收');
+    expect(within(sheetA).getByTestId('settle-sheet-exclude-note').textContent).toContain('不用分帳的消費不計入分帳結算');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    fireEvent.click(screen.getByTestId('settle-person-B'));
+    const sheetB = screen.getByTestId('settle-sheet');
+    expect(within(sheetB).getByTestId('settle-sheet-received').textContent).toContain('已收');
+    expect(within(sheetB).getByTestId('settle-sheet-received').textContent).toContain('HKD $100');
+    expect(within(sheetB).getByTestId('settle-sheet-balance').textContent).toContain('+HKD $200');
+  });
+
+  it('shows 不用分帳 on the add form for two people and 不分帳 on a ledger card', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const onSave = vi.fn();
+    const { unmount } = render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(AddForm, {
+          defaultDate: '2026-10-22',
+          people: ['共同', 'A', 'B'],
+          onCancel: () => {},
+          onSave,
+        }),
+      ),
+    );
+    const toggle = screen.getByTestId('exclude-from-split-toggle');
+    expect(toggle.textContent).toBe('不用分帳');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(document.getElementById('ref-store'), { target: { value: '店' } });
+    fireEvent.change(screen.getByTestId('form-amount'), { target: { value: '80' } });
+    fireEvent.click(screen.getByTestId('form-save'));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0].excludeFromSplit).toBe(true);
+    unmount();
+
+    const solo = render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(AddForm, {
+          defaultDate: '2026-10-22',
+          people: ['共同', 'A'],
+          onCancel: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(screen.queryByTestId('exclude-from-split-toggle')).toBeNull();
+    solo.unmount();
+
+    const trip = createTwoPersonTrip({
+      expenses: [{ ...createTwoPersonTrip().expenses[0], excludeFromSplit: true }],
+    });
+    render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(Ledger, {
+          trip,
+          today: '2026-10-22',
+          onScan: () => {},
+          onAdd: () => {},
+          onEdit: () => {},
+          onDelete: () => {},
+          onOpenDay: () => {},
+        }),
+      ),
+    );
+    expect(screen.getByTestId('expense-exclude-split').textContent).toBe('不分帳');
+    expect(screen.getByTestId('ledger-total-amount').textContent).toBe('HKD $600');
   });
 });

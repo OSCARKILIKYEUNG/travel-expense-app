@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { getExchangeRate } from '../../utils/currency';
-import { assigneeSplit, settleUp } from './refCharts';
+import { createRefTrip } from './mockRefTrip';
+import { assigneeSplit, categorySplit, paymentSplit, settleUp } from './refCharts';
 import { ledgerTotalSummary } from './refLedgerTotal';
 import { filterExpenses } from './refLogic';
 import {
   JOINT_PAYER,
+  buildSettlementBoard,
   expenseAllocation,
   expenseSharesBetween,
+  isExcludedFromSplit,
   isExpenseSettled,
   isJointPayer,
   paidCredits,
   personOwed,
   resolvePayer,
   settlementBreakdown,
+  transfersForPending,
 } from './refShares';
 
 const peopleA = ['共同', 'A', 'B'];
@@ -592,6 +596,191 @@ describe('expenseSharesBetween', () => {
     ))).toEqual([
       ['shared-label', 40, 'A'],
       ['unknown', 30, 'A'],
+    ]);
+  });
+});
+
+describe('excludeFromSplit', () => {
+  const people = ['共同', 'A', 'B'];
+  const meal = {
+    id: 'meal',
+    date: '2026-10-21',
+    store: '壽司',
+    category: '飲食',
+    hkdAmount: 600,
+    assignedTo: '共同',
+    payer: 'B',
+    payment: 'card',
+  };
+  const gift = {
+    id: 'gift',
+    date: '2026-10-20',
+    store: '禮物',
+    category: '購物',
+    hkdAmount: 200,
+    assignedTo: 'A',
+    payer: 'B',
+    payment: 'cash',
+    excludeFromSplit: true,
+  };
+
+  it('drops excluded expenses from settleUp, breakdown, and shares while spending totals still count them', () => {
+    const expenses = [meal, gift];
+    const up = settleUp(expenses, people);
+    const byPerson = Object.fromEntries(up.rows.map((row) => [row.person, row]));
+    expect(byPerson.A).toMatchObject({ paid: 0, owed: 300, repaid: 0, received: 0 });
+    expect(byPerson.B).toMatchObject({ paid: 600, owed: 300 });
+    expect(up.transfers).toEqual([{ from: 'A', to: 'B', amount: 300 }]);
+
+    const included = settleUp([meal, { ...gift, excludeFromSplit: false }], people);
+    expect(included.rows.find((row) => row.person === 'A').owed).toBe(500);
+    const missing = { ...gift };
+    delete missing.excludeFromSplit;
+    expect(settleUp([meal, missing], people).rows.find((row) => row.person === 'A').owed).toBe(500);
+
+    const breakdownA = settlementBreakdown(expenses, people, null, 'A');
+    expect(breakdownA.paidTotal).toBe(0);
+    expect(breakdownA.owedTotal).toBe(300);
+    expect(breakdownA.owedLines.map((line) => line.id)).not.toContain('gift');
+
+    expect(expenseSharesBetween(expenses, people, null, 'A', 'B', []).map((row) => row.expenseId)).toEqual(['meal']);
+    expect(expenseSharesBetween([gift], people, null, 'A', 'B', [])).toEqual([]);
+    expect(isExcludedFromSplit(gift)).toBe(true);
+    expect(isExcludedFromSplit({ ...gift, excludeFromSplit: false })).toBe(false);
+    expect(isExcludedFromSplit(meal)).toBe(false);
+
+    expect(paymentSplit(expenses).total).toBe(800);
+    expect(categorySplit(expenses).reduce((sum, row) => sum + row.total, 0)).toBe(800);
+    const assignee = assigneeSplit(expenses, people);
+    expect(assignee.total).toBe(800);
+    expect(assignee.shares.find((row) => row.person === 'A').share).toBe(300);
+    expect(ledgerTotalSummary({ shown: expenses, all: expenses }).hkd).toBe(800);
+  });
+
+  it('ignores a repayment linked to an excluded expense and still counts an unlinked repayment', () => {
+    const expenses = [meal, gift];
+    const linked = settleUp(expenses, people, null, [
+      { from: 'A', to: 'B', hkdAmount: 200, expenseId: 'gift' },
+    ]);
+    expect(linked.rows.find((row) => row.person === 'A').repaid).toBe(0);
+    expect(linked.transfers).toEqual([{ from: 'A', to: 'B', amount: 300 }]);
+
+    const unlinked = settleUp(expenses, people, null, [
+      { from: 'A', to: 'B', hkdAmount: 50 },
+    ]);
+    expect(unlinked.rows.find((row) => row.person === 'A').repaid).toBe(50);
+    expect(unlinked.transfers).toEqual([{ from: 'A', to: 'B', amount: 250 }]);
+  });
+
+  it('applies unlinked repayments FIFO so the pending list stays consistent with settleUp', () => {
+    const older = { id: 'old', date: '2026-10-01', store: '舊', hkdAmount: 100, assignedTo: 'A', payer: 'B' };
+    const newer = { id: 'new', date: '2026-10-20', store: '新', hkdAmount: 80, assignedTo: 'A', payer: 'B' };
+    const partialPool = [{ from: 'A', to: 'B', hkdAmount: 100 }];
+    const partialUp = settleUp([older, newer], people, null, partialPool);
+    const partialBoard = buildSettlementBoard([older, newer], people, null, partialPool, partialUp.rows);
+    expect(partialBoard.handled.filter((row) => row.kind === 'covered').map((row) => row.expenseId)).toEqual(['old']);
+    expect(partialBoard.pending.map((row) => [row.expenseId, row.amountHKD])).toEqual([['new', 80]]);
+    expect(transfersForPending(partialBoard.pending, people)).toEqual(partialUp.transfers);
+
+    const remainderPool = [{ from: 'A', to: 'B', hkdAmount: 40 }];
+    const remainderUp = settleUp([older], people, null, remainderPool);
+    const remainderBoard = buildSettlementBoard([older], people, null, remainderPool, remainderUp.rows);
+    expect(remainderBoard.pending.map((row) => row.amountHKD)).toEqual([60]);
+    expect(transfersForPending(remainderBoard.pending, people)).toEqual(remainderUp.transfers);
+
+    const fullPool = [{ from: 'A', to: 'B', hkdAmount: 300 }];
+    const fullUp = settleUp([meal], people, null, fullPool);
+    const fullBoard = buildSettlementBoard([meal], people, null, fullPool, fullUp.rows);
+    expect(fullBoard.pending).toEqual([]);
+    expect(fullUp.transfers).toEqual([]);
+    expect(fullBoard.handled.map((row) => row.kind)).toEqual(['covered']);
+
+    const reversePool = [{ from: 'B', to: 'A', hkdAmount: 50 }];
+    const reverseUp = settleUp([meal], people, null, reversePool);
+    const reverseBoard = buildSettlementBoard([meal], people, null, reversePool, reverseUp.rows);
+    expect(reverseBoard.pending).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'expense', expenseId: 'meal', amountHKD: 300 }),
+      expect.objectContaining({ kind: 'credit', debtor: 'A', creditor: 'B', amountHKD: 50 }),
+    ]));
+    expect(transfersForPending(reverseBoard.pending, people)).toEqual(reverseUp.transfers);
+
+    const joint = { id: 'joint', date: '2026-10-19', store: '均分', hkdAmount: 100, assignedTo: '共同', payer: '共付' };
+    const jointUp = settleUp([joint], people);
+    const jointBoard = buildSettlementBoard([joint], people, null, [], jointUp.rows);
+    expect(jointBoard.pending).toEqual([]);
+    expect(jointBoard.handled.map((row) => row.kind)).toEqual(['joint-zero']);
+
+    const excludedUp = settleUp([gift], people);
+    const excludedBoard = buildSettlementBoard([gift], people, null, [], excludedUp.rows);
+    expect(excludedBoard.pending).toEqual([]);
+    expect(excludedBoard.handled.map((row) => row.kind)).toEqual(['excluded']);
+  });
+});
+
+describe('pending rounding stays on the expense rows', () => {
+  function boardFor(expenses, people, settlements = []) {
+    const up = settleUp(expenses, people, null, settlements);
+    const board = buildSettlementBoard(expenses, people, null, settlements, up.rows);
+    expect(board.pending.some((row) => row.kind === 'adjust')).toBe(false);
+    expect(board.reconciled).toBe(true);
+    expect(board.pending.every((row) => Number.isInteger(row.amountHKD) && row.amountHKD >= 1)).toBe(true);
+    expect(transfersForPending(board.pending, people)).toEqual(up.transfers);
+    return { up, board };
+  }
+
+  function payRow(row) {
+    return [{
+      from: row.debtor,
+      to: row.creditor,
+      hkdAmount: row.amountHKD,
+      expenseId: row.expenseId,
+    }];
+  }
+
+  it('matches the mock trip headline with no adjustment row, and still matches after paying any one row', () => {
+    const trip = createRefTrip();
+    const people = trip.settings.people;
+    const { board } = boardFor(trip.expenses, people);
+    const expenseRows = board.pending.filter((row) => row.kind === 'expense');
+    expect(expenseRows.length).toBeGreaterThan(0);
+    for (const row of expenseRows) {
+      const next = boardFor(trip.expenses, people, payRow(row));
+      expect(next.board.pending.some((item) => (
+        item.kind === 'expense'
+        && item.expenseId === row.expenseId
+        && item.debtor === row.debtor
+        && item.creditor === row.creditor
+      ))).toBe(false);
+    }
+  });
+
+  it('assigns extra dollars to the oldest rows when fractional parts tie', () => {
+    const people = ['共同', 'A', 'B'];
+    const expenses = [
+      { id: 'a', date: '2026-10-01', store: '甲', hkdAmount: 21, assignedTo: '共同', payer: 'B' },
+      { id: 'b', date: '2026-10-02', store: '乙', hkdAmount: 21, assignedTo: '共同', payer: 'B' },
+      { id: 'c', date: '2026-10-03', store: '丙', hkdAmount: 21, assignedTo: '共同', payer: 'B' },
+    ];
+    const { up, board } = boardFor(expenses, people);
+    expect(up.transfers).toEqual([{ from: 'A', to: 'B', amount: 32 }]);
+    expect(board.pending.map((row) => [row.expenseId, row.amountHKD])).toEqual([
+      ['c', 10],
+      ['b', 11],
+      ['a', 11],
+    ]);
+    const oldest = board.pending.find((row) => row.expenseId === 'a');
+    const newest = board.pending.find((row) => row.expenseId === 'c');
+    const afterOldest = boardFor(expenses, people, payRow(oldest));
+    expect(afterOldest.up.transfers).toEqual([{ from: 'A', to: 'B', amount: 21 }]);
+    expect(afterOldest.board.pending.map((row) => [row.expenseId, row.amountHKD])).toEqual([
+      ['c', 10],
+      ['b', 11],
+    ]);
+    const afterNewest = boardFor(expenses, people, payRow(newest));
+    expect(afterNewest.up.transfers).toEqual([{ from: 'A', to: 'B', amount: 22 }]);
+    expect(afterNewest.board.pending.map((row) => [row.expenseId, row.amountHKD])).toEqual([
+      ['b', 11],
+      ['a', 11],
     ]);
   });
 });

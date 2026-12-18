@@ -49,6 +49,20 @@ function omitCoverPayload(settings) {
   return settings;
 }
 
+/** Keep `excludeFromSplit` a real boolean when the expense carries the key. */
+export function normalizeStoredExpense(expense) {
+  if (!expense || typeof expense !== 'object') return expense;
+  if (!Object.prototype.hasOwnProperty.call(expense, 'excludeFromSplit')) return expense;
+  const flag = expense.excludeFromSplit === true;
+  if (expense.excludeFromSplit === flag) return expense;
+  return { ...expense, excludeFromSplit: flag };
+}
+
+function normalizeStoredExpenses(expenses) {
+  if (!Array.isArray(expenses)) return expenses;
+  return expenses.map((expense) => normalizeStoredExpense(expense));
+}
+
 function expenseListsEqual(a, b) {
   if (a === b) return true;
   if (!Array.isArray(a) || !Array.isArray(b)) return false;
@@ -387,8 +401,9 @@ const DataService = {
     const current = this.getCurrentTrip(tripsData);
     if (!current) return;
     // Skip identical writes so a reload does not stamp "now" and look newer than cloud.
-    if (expenseListsEqual(current.expenses, expenses)) return;
-    current.expenses = expenses;
+    const nextExpenses = normalizeStoredExpenses(expenses);
+    if (expenseListsEqual(current.expenses, nextExpenses)) return;
+    current.expenses = nextExpenses;
     this.saveTripsData(tripsData);
   },
 
@@ -524,7 +539,7 @@ const DataService = {
 
   saveExpenses(expenses) {
     const updatedAt = new Date().toISOString();
-    writeLogical(KEYS.EXPENSES, expenses);
+    writeLogical(KEYS.EXPENSES, normalizeStoredExpenses(expenses));
     writeLogical(KEYS.EXPENSES_UPDATED_AT, updatedAt);
     markLocalUpdated(updatedAt);
   },
