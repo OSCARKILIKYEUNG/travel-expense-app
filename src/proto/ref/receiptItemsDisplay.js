@@ -101,6 +101,7 @@ function presentItem(item, lang, index) {
     priceActual,
     quantity,
     currency: readCurrencyValue(item.originalCurrency ?? item.currency),
+    assignedTo: cleanText(item.assignedTo),
   };
 }
 

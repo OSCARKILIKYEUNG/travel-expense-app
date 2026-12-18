@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import AddForm from './AddForm';
 import ExpenseCard from './ExpenseCard';
+import ReceiptItemsEditor from './ReceiptItemsEditor';
+import { createItemDrafts } from './receiptItemDraft';
 
 function renderForm(props = {}) {
   const onSave = props.onSave || vi.fn();
@@ -527,5 +529,105 @@ describe('editable receipt lines', () => {
     expect(root.style.maxWidth).toBe('100%');
     expect(root.style.width).toBe('100%');
     expect(input.value).toBe(longName);
+  });
+
+  it('shows one pill group per editable item with the bill default selected and calls onChange with stored assignee', () => {
+    const source = [
+      { name: '拉麵', price: 980 },
+      { name: '啤酒', price: 550, assignedTo: 'BARBIE' },
+      'passthrough-raw',
+    ];
+    const initialDrafts = createItemDrafts(source, 'pill-test');
+    const onChange = vi.fn();
+    const { rerender } = render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ReceiptItemsEditor, {
+          drafts: initialDrafts,
+          currency: 'JPY',
+          people: ['共同', 'OSCAR', 'BARBIE'],
+          billAssignedTo: '共同',
+          onChange,
+          nextRowKey: () => 'new-row',
+        }),
+      ),
+    );
+
+    const groups = screen.getAllByTestId('receipt-item-assignee-group');
+    expect(groups).toHaveLength(2);
+    expect(within(screen.getByTestId('receipt-item-preserved')).queryByTestId('receipt-item-assignee-group')).toBeNull();
+
+    // Row 0 follows billAssignedTo ('共同'); Row 1 has explicit 'BARBIE'
+    expect(within(groups[0]).getByTestId('receipt-item-assignee-共同').getAttribute('aria-pressed')).toBe('true');
+    expect(within(groups[0]).getByTestId('receipt-item-assignee-OSCAR').getAttribute('aria-pressed')).toBe('false');
+    expect(within(groups[0]).getByTestId('receipt-item-assignee-BARBIE').getAttribute('aria-pressed')).toBe('false');
+
+    expect(within(groups[1]).getByTestId('receipt-item-assignee-BARBIE').getAttribute('aria-pressed')).toBe('true');
+    expect(within(groups[1]).getByTestId('receipt-item-assignee-共同').getAttribute('aria-pressed')).toBe('false');
+
+    // Summary is shown at the top because row 1 is assigned to BARBIE
+    const summary = screen.getByTestId('receipt-items-assignee-summary');
+    expect(summary.textContent).toContain('已分項');
+    expect(summary.textContent).toContain('BARBIE ×1');
+    expect(summary.textContent).toContain('共同 ×1');
+
+    // Clicking OSCAR on row 0 calls onChange with stored assignee 'OSCAR'
+    fireEvent.click(within(groups[0]).getByTestId('receipt-item-assignee-OSCAR'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const updatedDrafts = onChange.mock.calls[0][0];
+    expect(updatedDrafts[0].fields.assignedTo).toEqual({
+      text: 'OSCAR',
+      initial: '',
+      dirty: true,
+    });
+
+    // When billAssignedTo is 'OSCAR' and no item overrides it, summary is hidden and OSCAR is selected by default
+    const defaultDrafts = createItemDrafts([{ name: '定食', price: 1200 }], 'bill-oscar');
+    rerender(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ReceiptItemsEditor, {
+          drafts: defaultDrafts,
+          currency: 'JPY',
+          people: ['共同', 'OSCAR', 'BARBIE'],
+          billAssignedTo: 'OSCAR',
+          onChange,
+          nextRowKey: () => 'new-row',
+        }),
+      ),
+    );
+    expect(screen.queryByTestId('receipt-items-assignee-summary')).toBeNull();
+    const singleGroup = screen.getByTestId('receipt-item-assignee-group');
+    expect(within(singleGroup).getByTestId('receipt-item-assignee-OSCAR').getAttribute('aria-pressed')).toBe('true');
+    expect(within(singleGroup).getByTestId('receipt-item-assignee-共同').getAttribute('aria-pressed')).toBe('false');
+
+    // Clicking '共同' when billAssignedTo is 'OSCAR' stores '共同' explicitly
+    fireEvent.click(within(singleGroup).getByTestId('receipt-item-assignee-共同'));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange.mock.calls[1][0][0].fields.assignedTo.text).toBe('共同');
+
+    // Falls back to a compact <select> when there are more than 4 options
+    rerender(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ReceiptItemsEditor, {
+          drafts: defaultDrafts,
+          currency: 'JPY',
+          people: ['共同', 'OSCAR', 'BARBIE', 'KEN', 'MEI'],
+          billAssignedTo: '共同',
+          onChange,
+          nextRowKey: () => 'new-row',
+        }),
+      ),
+    );
+    expect(screen.queryByTestId('receipt-item-assignee-group')).toBeNull();
+    const select = screen.getByTestId('receipt-item-assignee-select');
+    expect(select.value).toBe('共同');
+    fireEvent.change(select, { target: { value: 'KEN' } });
+    expect(onChange).toHaveBeenCalledTimes(3);
+    expect(onChange.mock.calls[2][0][0].fields.assignedTo.text).toBe('KEN');
   });
 });

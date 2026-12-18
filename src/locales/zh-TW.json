@@ -935,7 +935,10 @@
       "actualInvalid": "實付金額要是數字，可以是 0 或負數，或留空清除",
       "quantityInvalid": "數量要是正數，或留空清除",
       "namePlaceholder": "項目名稱",
-      "amountPlaceholder": "金額"
+      "amountPlaceholder": "金額",
+      "assignToAria": "明細歸屬：{{name}}",
+      "splitSummaryLabel": "已分項",
+      "billAssigneeHint": "未指定明細依此歸屬"
     },
     "expenseCard": {
       "scanned": "掃描",
