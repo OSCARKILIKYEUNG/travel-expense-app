@@ -853,7 +853,7 @@
       "placeLabel": "地點",
       "placePlaceholder": "城市或區域…",
       "categoryLabel": "類別",
-      "assignToLabel": "分配給",
+      "assignToLabel": "花費歸屬",
       "advancedToggle": "進階",
       "taxSectionTitle": "稅務／折扣（選填）",
       "subtotalLabel": "商品小計（含稅）",
@@ -979,7 +979,8 @@
       "manual": "手動",
       "moreActionsAria": "更多動作",
       "confirmDeleteTitle": "刪除這筆消費？",
-      "excludeFromSplit": "不分帳"
+      "excludeFromSplit": "不分帳",
+      "spendAssignLabel": "花費歸屬"
     },
     "dayView": {
       "noTitle": "尚無標題",

@@ -374,7 +374,8 @@ export function settleUp(expenses, people, exchangeRates = null, settlements = [
 /**
  * Bucket totals from expense allocation. 共同 is shown when it is in `people` or its total is above 0.
  * Count is the number of expenses with a positive share in that bucket.
- * `shares` are each participant's settleUp owed amount.
+ * `shares` are each participant's personOwed summed across every expense,
+ * including those with excludeFromSplit. Settlement still skips those bills.
  * @param {Array} expenses
  * @param {string[]} people
  * @param {Record<string, number> | null} [exchangeRates]
@@ -438,9 +439,17 @@ export function assigneeSplit(expenses, people, exchangeRates = null) {
     rows.push(rowFor(who));
   }
 
-  const shares = settleUp(expenses, peopleList, exchangeRates).rows.map((r) => ({
-    person: r.person,
-    share: r.owed,
+  const participants = settlementParticipants(peopleList);
+  const shareTotals = Object.fromEntries(participants.map((person) => [person, 0]));
+  for (const e of expenses || []) {
+    const owed = personOwed(e, peopleList, exchangeRates);
+    for (const person of participants) {
+      shareTotals[person] += Number(owed[person]) || 0;
+    }
+  }
+  const shares = participants.map((person) => ({
+    person,
+    share: shareTotals[person],
   }));
 
   return { total: grand, rows, shares };

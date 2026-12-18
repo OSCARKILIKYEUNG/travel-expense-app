@@ -14,10 +14,11 @@ import IncludedTaxSection from './IncludedTaxSection';
 import PaidAmountFormula from './PaidAmountFormula';
 import { readIncludedTaxDisplayAmount } from './paidAmountFormula';
 import ReceiptItemsDisclosure from './ReceiptItemsDisclosure';
-import { commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
+import { clearDraftAssignees, commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
 import { resolveReceiptItemSource } from './receiptItemsDisplay';
 import { defaultPayer, defaultTime, saveBlockReason } from './refRules';
 import { isJointPayer, JOINT_PAYER } from './refShares';
+import SpendAssignControl from './SpendAssignControl';
 
 const CATEGORY_WASH_TONE = {
   飲食: 'wheat',
@@ -41,7 +42,7 @@ const CATEGORY_WASH_SHAPE = {
  * Add / edit expense form:
  * - Scan banner at top (add only)
  * - Amount card first: paid amount, compact tax/subtotal/refund/discount/formula, then receipt lines, then payer/payment
- * - 基本資料 (店舖, 日期 + 時間, 地點, 類別貼紙 + 分配給, 進階 note)
+ * - 基本資料 (店舖, 日期 + 時間, 地點, 類別貼紙 + 花費歸屬, 進階 note)
  * - In-flow save bar sits at the bottom of the form content above BottomNav so no field is ever covered.
  */
 export default function AddForm({
@@ -329,7 +330,6 @@ export default function AddForm({
     'min-h-11 w-full rounded-sm border border-ink-soft bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-route focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route';
   const label = 'mb-1 block font-hand text-sm font-bold text-ink-soft';
   const displayCategory = (cat) => t(`categories.${cat}`, { defaultValue: cat });
-  const displayPerson = (name) => (name === '共同' ? t('expenseCard.shared') : name);
   const categoryOptions =
     f.category && !REF_CATEGORIES.includes(f.category)
       ? [...REF_CATEGORIES, f.category]
@@ -504,6 +504,14 @@ export default function AddForm({
     rowSeq.current += 1;
     const prefix = String(itemSource.identity).replace(/[^A-Za-z0-9_-]/g, '-') || 'items';
     return `${prefix}-new-${rowSeq.current}`;
+  };
+
+  const assignWholeBillSpending = (person) => {
+    setF((s) => ({ ...s, assignedTo: person }));
+    setItemBundle((current) => ({
+      ...current,
+      drafts: clearDraftAssignees(current.drafts),
+    }));
   };
 
   return (
@@ -978,17 +986,15 @@ export default function AddForm({
           </div>
         </div>
 
-        <div>
-          <label htmlFor="ref-who" className={label}>
-            {t('notebook.addForm.assignToLabel')}
-          </label>
-          <select id="ref-who" className={field} value={f.assignedTo} onChange={set('assignedTo')}>
-            {people.map((p) => (
-              <option key={p} value={p}>
-                {displayPerson(p)}
-              </option>
-            ))}
-          </select>
+        <div className="rounded-sm border border-dashed border-ink-soft/35 bg-paper-shade/30 px-3 py-2">
+          <SpendAssignControl
+            people={people}
+            selected={f.assignedTo}
+            mixed={hasPerItemAssignee}
+            groupId="ref-who"
+            testIdPrefix="form-spend-assign"
+            onSelect={assignWholeBillSpending}
+          />
           {hasPerItemAssignee && (
             <p data-testid="form-assign-hint" className="m-0 mt-1 font-hand text-xs text-ink-muted">
               {t('notebook.receiptItems.billAssigneeHint')}

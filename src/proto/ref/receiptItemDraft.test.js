@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearDraftAssignees,
   commitItemDrafts,
   createEmptyRowDraft,
   createItemDrafts,
@@ -212,5 +213,19 @@ describe('receipt item drafts', () => {
     expect(committed.items[0]).toEqual({ name: '抹茶', price: 300, assignedTo: 'BARBIE' });
     expect(committed.items[1]).toEqual({ name: '可樂', price: 150 });
     expect(Object.prototype.hasOwnProperty.call(committed.items[1], 'assignedTo')).toBe(false);
+  });
+
+  it('clears per-item assignedTo overrides so commit drops the stored keys', () => {
+    const base = [
+      { name: '抹茶', price: 300, assignedTo: 'BARBIE' },
+      { name: '可樂', price: 150 },
+    ];
+    const drafts = clearDraftAssignees(createItemDrafts(base, 'clear'));
+    const committed = commitItemDrafts(drafts, { sourceCount: 2 });
+    expect(committed.ok).toBe(true);
+    expect(committed.dirty).toBe(true);
+    expect(committed.items[0]).toEqual({ name: '抹茶', price: 300 });
+    expect(Object.prototype.hasOwnProperty.call(committed.items[0], 'assignedTo')).toBe(false);
+    expect(committed.items[1]).toBe(base[1]);
   });
 });

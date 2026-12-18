@@ -13,6 +13,7 @@ import {
   isExpenseSettled,
   isJointPayer,
   paidCredits,
+  assignWholeBill,
   personOwed,
   resolvePayer,
   settlementBreakdown,
@@ -624,7 +625,7 @@ describe('excludeFromSplit', () => {
     excludeFromSplit: true,
   };
 
-  it('drops excluded expenses from settleUp, breakdown, and shares while spending totals still count them', () => {
+  it('drops excluded expenses from settleUp and breakdown while spending totals and chart shares still count them', () => {
     const expenses = [meal, gift];
     const up = settleUp(expenses, people);
     const byPerson = Object.fromEntries(up.rows.map((row) => [row.person, row]));
@@ -653,7 +654,8 @@ describe('excludeFromSplit', () => {
     expect(categorySplit(expenses).reduce((sum, row) => sum + row.total, 0)).toBe(800);
     const assignee = assigneeSplit(expenses, people);
     expect(assignee.total).toBe(800);
-    expect(assignee.shares.find((row) => row.person === 'A').share).toBe(300);
+    expect(assignee.shares.find((row) => row.person === 'A').share).toBe(500);
+    expect(assignee.shares.find((row) => row.person === 'B').share).toBe(300);
     expect(ledgerTotalSummary({ shown: expenses, all: expenses }).hkd).toBe(800);
   });
 
@@ -782,6 +784,43 @@ describe('pending rounding stays on the expense rows', () => {
       ['b', 11],
       ['a', 11],
     ]);
+  });
+});
+
+describe('assignWholeBill', () => {
+  it('sets assignedTo, removes item assignedTo overrides, and keeps payer', () => {
+    const kept = { name: '茶', price: 200, sku: 'T-1' };
+    const expense = {
+      id: 'bill-1',
+      store: '羅讀客',
+      payer: 'BARBIE',
+      assignedTo: '共同',
+      hkdAmount: 105.5,
+      sourceHash: 'hash-keep',
+      items: [
+        { name: '套餐', price: 1120, assignedTo: 'OSCAR' },
+        kept,
+        { name: '三明治', price: 590, assignedTo: '共同' },
+      ],
+    };
+    const next = assignWholeBill(expense, 'OSCAR');
+    expect(next).not.toBe(expense);
+    expect(next.id).toBe('bill-1');
+    expect(next.assignedTo).toBe('OSCAR');
+    expect(next.payer).toBe('BARBIE');
+    expect(next.sourceHash).toBe('hash-keep');
+    expect(next.items[0]).toEqual({ name: '套餐', price: 1120 });
+    expect(Object.prototype.hasOwnProperty.call(next.items[0], 'assignedTo')).toBe(false);
+    expect(next.items[1]).toBe(kept);
+    expect(next.items[2]).toEqual({ name: '三明治', price: 590 });
+    expect(expense.items[0].assignedTo).toBe('OSCAR');
+    expect(expense.assignedTo).toBe('共同');
+    expect(expense.payer).toBe('BARBIE');
+
+    const noItems = assignWholeBill({ id: 'x', payer: 'OSCAR', assignedTo: '共同' }, 'BARBIE');
+    expect(noItems.items).toBeUndefined();
+    expect(noItems.payer).toBe('OSCAR');
+    expect(noItems.assignedTo).toBe('BARBIE');
   });
 });
 

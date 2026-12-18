@@ -114,6 +114,7 @@ export default function Ledger({
   onEdit,
   onDelete,
   onOpenDay,
+  onAssignExpense,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
   const isMobileTools = useMobileLedgerTools();
@@ -642,6 +643,8 @@ export default function Ledger({
                     highlighted={e.id === highlightId}
                     onEdit={onEdit}
                     onDelete={onDelete}
+                    people={people}
+                    onAssignExpense={onAssignExpense}
                   />
                 ))}
               </div>

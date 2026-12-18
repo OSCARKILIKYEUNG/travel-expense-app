@@ -124,6 +124,38 @@ export function storedItemAssignee(choice, billAssignedTo) {
   return text;
 }
 
+/**
+ * Clear every line's stored assignee so each item follows the bill again.
+ * Marks assignedTo dirty when the stored override actually changes, so commit
+ * drops the assignedTo key instead of keeping the previous override.
+ */
+export function clearDraftAssignees(drafts) {
+  const list = Array.isArray(drafts) ? drafts : [];
+  return list.map((row) => {
+    if (row?.kind === 'passthrough') {
+      const raw = row.raw;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return row;
+      if (!Object.prototype.hasOwnProperty.call(raw, 'assignedTo')) return row;
+      const copy = { ...raw };
+      delete copy.assignedTo;
+      return { ...row, raw: copy };
+    }
+    if (row?.kind !== 'edit' || !row.fields?.assignedTo) return row;
+    const current = row.fields.assignedTo;
+    const initial = String(current.initial ?? '');
+    const nextText = '';
+    const dirty = nextText !== initial;
+    if (String(current.text ?? '') === nextText && current.dirty === dirty) return row;
+    return {
+      ...row,
+      fields: {
+        ...row.fields,
+        assignedTo: { ...current, text: nextText, dirty },
+      },
+    };
+  });
+}
+
 export function withDraftAssignee(drafts, key, choice, billAssignedTo) {
   const stored = storedItemAssignee(choice, billAssignedTo);
   return drafts.map((row) => {

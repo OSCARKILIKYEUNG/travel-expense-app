@@ -197,6 +197,7 @@ export default function DayView({
   onAdd,
   onEditExpense,
   onDeleteExpense,
+  onAssignExpense,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
   const handleScan = (targetIso) => {
@@ -397,6 +398,7 @@ export default function DayView({
               onAdd={onAdd}
               onEdit={onEditExpense}
               onDelete={onDeleteExpense}
+              onAssignExpense={onAssignExpense}
             />
           </section>
         </div>
@@ -1454,6 +1456,7 @@ function DayExpenses({
   onAdd,
   onEdit,
   onDelete,
+  onAssignExpense,
 }) {
   const { t } = useTranslation();
   const [person, setPerson] = useState('全部');
@@ -1535,6 +1538,8 @@ function DayExpenses({
             onStickerPlayed={onStickerPlayed}
             onEdit={onEdit}
             onDelete={onDelete}
+            people={people}
+            onAssignExpense={onAssignExpense}
           />
         ))}
         {shown.length === 0 &&

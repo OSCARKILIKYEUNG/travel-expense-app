@@ -90,6 +90,64 @@ function cardAssigneeBucket(expense) {
   return raw || '共同';
 }
 
+/** Whole-bill spending owners: 共同 first, then each person except 共同 and 共付. */
+export function spendAssignOptions(people) {
+  const options = ['共同'];
+  const seen = new Set(options);
+  for (const person of Array.isArray(people) ? people : []) {
+    const text = String(person ?? '').trim();
+    if (!text || text === '共同' || isJointPayer(text) || seen.has(text)) continue;
+    seen.add(text);
+    options.push(text);
+  }
+  return options;
+}
+
+export function spendAssignUsesSelect(options) {
+  const list = Array.isArray(options) ? options : [];
+  return list.length > 4 || list.some((name) => String(name ?? '').length > 10);
+}
+
+/**
+ * Effective item assignee: blank item follows the bill; blank bill is 共同.
+ */
+export function effectiveItemAssignee(item, billAssignedTo) {
+  const stored = String(item?.assignedTo ?? '').trim();
+  if (stored) return stored;
+  return cardAssigneeBucket({ assignedTo: billAssignedTo });
+}
+
+/** True when any receipt line's effective assignee differs from the bill assignee. */
+export function billSplitByItems(expense) {
+  const items = expense?.items;
+  if (!Array.isArray(items) || items.length === 0) return false;
+  const bill = cardAssigneeBucket(expense);
+  return items.some((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    return effectiveItemAssignee(item, expense?.assignedTo) !== bill;
+  });
+}
+
+/**
+ * Assign the whole bill's spending to `nextAssignee`.
+ * Returns a new expense. Item `assignedTo` overrides are removed so every line
+ * follows the bill. Payer and every other field stay as they were.
+ * Non-array `items` is left unchanged.
+ */
+export function assignWholeBill(expense, nextAssignee) {
+  const source = expense && typeof expense === 'object' ? expense : {};
+  const next = { ...source, assignedTo: nextAssignee };
+  if (!Array.isArray(source.items)) return next;
+  next.items = source.items.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    if (!Object.prototype.hasOwnProperty.call(item, 'assignedTo')) return item;
+    const copy = { ...item };
+    delete copy.assignedTo;
+    return copy;
+  });
+  return next;
+}
+
 /**
  * HKD buckets for one expense. Line items with their own named assignee (not 共同, not blank)
  * move that item's HKD share out of the card. The remainder stays on the card assignee.
