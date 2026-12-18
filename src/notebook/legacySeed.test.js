@@ -315,8 +315,8 @@ describe('P4: ChartsView and SettingsView on seed=legacy and controlled persiste
     expect(html).toContain('連共同攤分：Oscar HKD $2,989 · 阿明 HKD $2,408');
 
     // Settle rows + transfer
-    expect(html).toContain('data-testid="chart-person-Oscar"');
-    expect(html).toContain('data-testid="chart-person-阿明"');
+    expect(html).toContain('data-testid="settle-person-Oscar"');
+    expect(html).toContain('data-testid="settle-person-阿明"');
     expect(html).toContain('阿明 應還 Oscar HKD $990');
   });
 

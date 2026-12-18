@@ -37,7 +37,7 @@ import {
   resolveTripRefRate,
 } from './refRepayment';
 import { resolveToday } from './refRules';
-import { expenseSharesBetween, settlementBreakdown } from './refShares';
+import { buildSettlementBoard, isJointPayer, settlementBreakdown } from './refShares';
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -54,131 +54,6 @@ function shareMonthDay(dateKey) {
   const day = Number(dateKey.slice(8, 10));
   if (!month || !day) return '';
   return `${month}/${day}`;
-}
-
-function ExpenseShareRows({ shares, t, fmt, displayPerson, onPick }) {
-  return shares.map((share) => {
-    const name = share.title || t('common.unnamedStore');
-    const dateLabel = shareMonthDay(share.dateKey);
-    const payer = displayPerson(share.payer);
-    const meta = dateLabel
-      ? t('notebook.settle.expenseShareMeta', { date: dateLabel, payer })
-      : t('notebook.settle.expenseShareMetaNoDate', { payer });
-    return (
-      <button
-        key={share.expenseId}
-        type="button"
-        data-testid={`settle-expense-row-${share.expenseId}`}
-        disabled={share.settled}
-        aria-disabled={share.settled || undefined}
-        onClick={() => {
-          if (!share.settled) onPick(share);
-        }}
-        className="flex min-h-11 w-full min-w-0 items-start justify-between gap-3 rounded-sm border border-ink-soft/40 bg-paper px-3 py-2 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route disabled:cursor-not-allowed disabled:hover:bg-paper"
-      >
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="min-w-0 break-words text-sm font-bold text-ink">{name}</p>
-          <p className="min-w-0 break-words text-sm text-ink-muted">{meta}</p>
-          {share.settled ? (
-            <span className="inline-flex items-center gap-1 rounded-sm border border-ink/40 bg-paper px-1.5 py-0.5 font-hand text-xs font-bold text-ink">
-              {Icon.check('h-3.5 w-3.5')}
-              {t('notebook.settle.expensePaidStamp')}
-            </span>
-          ) : (
-            <span className="font-hand text-sm font-bold text-route">
-              {t('notebook.settle.markExpensePaid')}
-            </span>
-          )}
-        </div>
-        <span className="shrink-0 whitespace-nowrap pt-0.5 font-display text-base font-bold tabular-nums text-ink">
-          {fmt(share.amountHKD)}
-        </span>
-      </button>
-    );
-  });
-}
-
-function ExpensePickerSheet({ pair, forward, back, onClose, onPick, displayPerson, fmt, t }) {
-  const fromName = displayPerson(pair.from);
-  const toName = displayPerson(pair.to);
-  const empty = forward.length === 0 && back.length === 0;
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-x-hidden bg-ink/40 backdrop-blur-sm sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="settle-expense-sheet-title"
-      data-testid="settle-expense-sheet"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="max-h-[85vh] w-full max-w-lg min-w-0 space-y-4 overflow-y-auto overflow-x-hidden rounded-t-card border border-ink-soft/60 bg-paper p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-xl sm:rounded-sm">
-        <div className="flex min-w-0 items-start justify-between gap-2 border-b border-dashed border-ink-soft/35 pb-2.5">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <h2 id="settle-expense-sheet-title" className="min-w-0 break-words font-hand text-lg font-bold text-ink">
-              {t('notebook.settle.expensePickerTitle')}
-            </h2>
-            <p className="min-w-0 break-words font-display text-sm font-bold tabular-nums text-ink-soft">
-              {t('notebook.settle.expensePickerSubtitle', { from: fromName, to: toName })}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label={t('notebook.settle.close')}
-            onClick={onClose}
-            className="inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm border border-ink-soft/40 bg-paper text-ink-soft hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-          >
-            {Icon.x('h-4 w-4')}
-          </button>
-        </div>
-
-        {empty ? (
-          <p
-            data-testid="settle-expense-empty"
-            className="rounded-sm border border-ink-soft/40 bg-paper px-3 py-2 text-sm text-ink-muted"
-          >
-            {t('notebook.settle.expensePickerEmpty')}
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {forward.length > 0 && (
-              <div data-testid="settle-expense-forward" className="space-y-1.5">
-                <h3 className="min-w-0 break-words font-hand text-sm font-bold text-ink">
-                  {t('notebook.settle.owesDirection', { from: fromName, to: toName })}
-                </h3>
-                <div className="space-y-1.5">
-                  <ExpenseShareRows
-                    shares={forward}
-                    t={t}
-                    fmt={fmt}
-                    displayPerson={displayPerson}
-                    onPick={onPick}
-                  />
-                </div>
-              </div>
-            )}
-            {back.length > 0 && (
-              <div data-testid="settle-expense-back" className="space-y-1.5">
-                <h3 className="min-w-0 break-words font-hand text-sm font-bold text-ink">
-                  {t('notebook.settle.owesDirection', { from: toName, to: fromName })}
-                </h3>
-                <div className="space-y-1.5">
-                  <ExpenseShareRows
-                    shares={back}
-                    t={t}
-                    fmt={fmt}
-                    displayPerson={displayPerson}
-                    onPick={onPick}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
 }
 
 const CATEGORY_DONUT_FILL = {
@@ -216,12 +91,6 @@ const CATEGORY_WASH_SHAPE = {
   娛樂: 2,
   其他: 3,
 };
-
-function formatNet(net) {
-  const abs = Math.round(Math.abs(Number(net) || 0));
-  if (abs === 0) return '0';
-  return net > 0 ? `+${abs.toLocaleString('en-US')}` : `−${abs.toLocaleString('en-US')}`;
-}
 
 function formatNetAmount(net, code) {
   const abs = Math.round(Math.abs(Number(net) || 0));
@@ -353,13 +222,260 @@ function SummaryRouteProgress({ rem }) {
  * Handmade travel-journal ChartsView with grid-paper notes, WashiLabel headers,
  * dotted route budget progress, hand-hatched bars & donut, and honest empty states.
  */
-export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settlementActions }) {
+function SettlementPendingRows({ rows, t, fmt, displayPerson, onPaid, onExclude }) {
+  if (!rows.length) return null;
+  return (
+    <div data-testid="settle-pending-list" className="min-w-0 space-y-1">
+      <h3 className="font-hand text-xs font-bold text-ink-muted">{t('notebook.settle.pendingTitle')}</h3>
+      {rows.map((row) => {
+        const isExpense = row.kind === 'expense';
+        const name = isExpense
+          ? (row.title || t('common.unnamedStore'))
+          : t('notebook.settle.unlinkedCredit');
+        const dateLabel = isExpense
+          ? (shareMonthDay(row.dateKey) || t('notebook.settle.undated'))
+          : shareMonthDay(row.dateKey);
+        const direction = t('notebook.settle.owesDirection', {
+          from: displayPerson(row.debtor),
+          to: displayPerson(row.creditor),
+        });
+        const payerLabel = isJointPayer(row.payer)
+          ? t('notebook.ledger.jointPayer')
+          : displayPerson(row.payer);
+        const payerHint = isExpense
+          ? t('notebook.settle.expenseShareMetaNoDate', { payer: payerLabel })
+          : '';
+        const meta = [dateLabel, direction, payerHint].filter(Boolean).join(' · ');
+        return (
+          <div
+            key={row.key || row.rowId}
+            data-testid={`settle-pending-row-${row.rowId}`}
+            className="flex min-w-0 flex-col gap-1 overflow-hidden rounded-sm border border-ink-soft/40 bg-paper px-2.5 py-1.5"
+          >
+            <div className="flex min-w-0 items-start justify-between gap-2">
+              <p className="min-w-0 flex-1 break-words text-sm font-bold leading-snug text-ink">{name}</p>
+              <span className="shrink-0 whitespace-nowrap pt-0.5 font-display text-sm font-bold tabular-nums text-ink">
+                {fmt(row.amountHKD)}
+              </span>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              {meta ? (
+                <p className="min-w-0 break-words text-xs leading-snug text-ink-muted">{meta}</p>
+              ) : null}
+              {isExpense ? (
+                <div className="flex justify-end gap-1">
+                  <button
+                    type="button"
+                    data-testid={`settle-pending-paid-${row.rowId}`}
+                    onClick={() => onPaid(row)}
+                    className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center rounded-sm border border-route/40 bg-route-soft/70 px-2 font-hand text-xs font-bold text-route focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                  >
+                    {t('notebook.settle.paidShort')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`settle-pending-exclude-${row.rowId}`}
+                    onClick={() => onExclude(row.expenseId)}
+                    className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center rounded-sm border border-ink-soft/45 bg-paper px-2 font-hand text-xs font-bold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                  >
+                    {t('notebook.settle.excludeShort')}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SettlementHandled({ rows, open, onToggle, t, fmt, onRestore }) {
+  if (!rows.length) return null;
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        data-testid="settle-handled-toggle"
+        aria-expanded={open}
+        aria-controls="settle-handled-list"
+        onClick={onToggle}
+        className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-dashed border-ink-soft/50 bg-paper px-3 py-2 text-left font-hand text-sm font-bold text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+      >
+        <span className="min-w-0 break-words">{t('notebook.settle.handledToggle', { count: rows.length })}</span>
+        <span aria-hidden="true" className="shrink-0">{open ? '▾' : '▸'}</span>
+      </button>
+      {open ? (
+        <div id="settle-handled-list" data-testid="settle-handled-list" className="mt-1.5 min-w-0 space-y-1.5">
+          {rows.map((row) => {
+            const name = row.title || t('common.unnamedStore');
+            if (row.kind === 'excluded') {
+              return (
+                <div
+                  key={row.key}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/30 bg-paper/80 px-3 py-2"
+                >
+                  <p className="min-w-0 flex-1 break-words text-sm text-ink">
+                    {name}
+                    <span className="ml-1.5 text-xs text-ink-muted">{t('notebook.settle.excludedTag')}</span>
+                  </p>
+                  {row.expenseId ? (
+                    <button
+                      type="button"
+                      data-testid={`settle-restore-${row.expenseId}`}
+                      onClick={() => onRestore(row.expenseId)}
+                      className="inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm border border-ink-soft/45 bg-paper px-2.5 font-hand text-xs font-bold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                    >
+                      {t('notebook.settle.restoreSplit')}
+                    </button>
+                  ) : null}
+                </div>
+              );
+            }
+            if (row.kind === 'joint-zero') {
+              return (
+                <p
+                  key={row.key}
+                  className="min-w-0 break-words rounded-sm border border-ink-soft/30 bg-paper/80 px-3 py-2 text-sm text-ink-muted"
+                >
+                  {t('notebook.settle.jointNoSettle', { name })}
+                </p>
+              );
+            }
+            return (
+              <p
+                key={row.key}
+                className="min-w-0 break-words rounded-sm border border-ink-soft/30 bg-paper/80 px-3 py-2 text-sm text-ink"
+              >
+                <span className="mr-1 text-route" aria-hidden="true">✓</span>
+                {t('notebook.settle.handledSettled', { name, amount: fmt(row.amountHKD) })}
+              </p>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SettlementCard({
+  settlement,
+  board,
+  participantsCount,
+  displayPerson,
+  fmt,
+  t,
+  onMarkAll,
+  onPaid,
+  onExclude,
+  onRestore,
+  onOpenPerson,
+}) {
+  const [handledOpen, setHandledOpen] = useState(false);
+  const transfers = settlement.transfers || [];
+  const pending = board?.pending || [];
+  const handled = board?.handled || [];
+  return (
+    <section
+      data-testid="settle-card"
+      data-section="settle"
+      className="jr-taped-card jr-grid relative min-w-0 space-y-2 overflow-x-hidden p-3.5 lg:order-3"
+    >
+      <WashiLabel tilt={-1}>{t('notebook.charts.settleTitle')}</WashiLabel>
+      <div
+        data-testid="settle-banner"
+        className="min-w-0 rounded-sm border border-route/40 bg-route-soft/60 px-3 py-2"
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            {transfers.length === 0 ? (
+              <p data-testid="settle-all-clear" className="break-words font-hand text-sm font-bold text-route">
+                {t('notebook.settle.allClear')}
+              </p>
+            ) : (
+              transfers.map((tr) => (
+                <p
+                  key={`${tr.from}-${tr.to}`}
+                  className="min-w-0 break-words font-display text-sm font-bold tabular-nums text-route"
+                >
+                  {t('notebook.charts.transferLine', {
+                    from: displayPerson(tr.from),
+                    to: displayPerson(tr.to),
+                    amount: fmt(tr.amount),
+                  })}
+                </p>
+              ))
+            )}
+          </div>
+          {transfers.length > 0 && participantsCount >= 2 ? (
+            <button
+              type="button"
+              data-testid="settle-mark-repaid"
+              onClick={onMarkAll}
+              className="jr-btn-navy inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-3 font-hand text-xs font-bold text-paper transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {t('notebook.settle.markAllRepaid')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <SettlementPendingRows
+        rows={pending}
+        t={t}
+        fmt={fmt}
+        displayPerson={displayPerson}
+        onPaid={onPaid}
+        onExclude={onExclude}
+      />
+      {board?.reconciled === false ? (
+        <p data-testid="settle-rounding-note" className="min-w-0 break-words text-xs text-ink-muted">
+          {t('notebook.settle.roundingNote')}
+        </p>
+      ) : null}
+      <SettlementHandled
+        rows={handled}
+        open={handledOpen}
+        onToggle={() => setHandledOpen((open) => !open)}
+        t={t}
+        fmt={fmt}
+        onRestore={onRestore}
+      />
+
+      {settlement.rows.length > 0 ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="font-hand text-xs text-ink-muted">{t('notebook.settle.personLinks')}</span>
+          {settlement.rows.map((row) => (
+            <button
+              key={row.person}
+              type="button"
+              data-testid={`settle-person-${row.person}`}
+              aria-haspopup="dialog"
+              onClick={() => onOpenPerson(row.person)}
+              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center rounded-sm border border-ink-soft/40 bg-paper px-2.5 font-hand text-sm font-bold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {displayPerson(row.person)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export default function ChartsView({
+  trip,
+  today,
+  onOpenDay,
+  onOpenLedger,
+  settlementActions,
+  onSetExcludeFromSplit,
+}) {
   const { t } = useTranslation();
   const rawHatchId = useId();
   const donutHatchId = `jr-donut-hatch-${rawHatchId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [settlePerson, setSettlePerson] = useState(null);
   const [editingSettlement, setEditingSettlement] = useState(null);
-  const [expensePicker, setExpensePicker] = useState(null);
   const expenses = useMemo(() => trip?.expenses || [], [trip?.expenses]);
   const settlements = useMemo(() => trip?.settlements || [], [trip?.settlements]);
   const people = useMemo(() => trip?.settings?.people || ['共同'], [trip?.settings?.people]);
@@ -397,27 +513,10 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     () => settleUp(expenses, people, exchangeRates, settlements),
     [expenses, people, exchangeRates, settlements],
   );
-  const expensePickerShares = useMemo(() => {
-    if (!expensePicker) return { forward: [], back: [] };
-    return {
-      forward: expenseSharesBetween(
-        expenses,
-        people,
-        exchangeRates,
-        expensePicker.from,
-        expensePicker.to,
-        settlements,
-      ),
-      back: expenseSharesBetween(
-        expenses,
-        people,
-        exchangeRates,
-        expensePicker.to,
-        expensePicker.from,
-        settlements,
-      ),
-    };
-  }, [expensePicker, expenses, people, exchangeRates, settlements]);
+  const board = useMemo(
+    () => buildSettlementBoard(expenses, people, exchangeRates, settlements, settlement.rows),
+    [expenses, people, exchangeRates, settlements, settlement.rows],
+  );
   const breakdown = useMemo(
     () => (settlePerson ? settlementBreakdown(expenses, people, exchangeRates, settlePerson) : null),
     [expenses, people, exchangeRates, settlePerson],
@@ -439,20 +538,8 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     return () => document.removeEventListener('keydown', onKey);
   }, [settlePerson]);
 
-  useEffect(() => {
-    if (!expensePicker || typeof document === 'undefined') return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setExpensePicker(null);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [expensePicker]);
-
-  const handleMarkRepaid = (tr) => {
-    const row = buildSettlementRow(
+  const handleMarkAllRepaid = () => {
+    const rows = settlement.transfers.map((tr) => buildSettlementRow(
       {
         from: tr.from,
         to: tr.to,
@@ -466,12 +553,17 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
         tripCurrency,
         rate: activeRate,
       },
-    );
-    settlementActions?.add?.(row);
+    ));
+    if (rows.length === 0) return;
+    if (rows.length > 1 && typeof settlementActions?.addAll === 'function') {
+      settlementActions.addAll(rows);
+      return;
+    }
+    rows.forEach((row) => settlementActions?.add?.(row));
   };
 
   const handleSettleOneExpense = (share) => {
-    if (!share || share.settled) return;
+    if (!share || share.kind === 'credit' || share.kind === 'adjust') return;
     const name = share.title || t('common.unnamedStore');
     const dateLabel = shareMonthDay(share.dateKey);
     const note = dateLabel
@@ -494,7 +586,16 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
       },
     );
     settlementActions?.add?.(row);
-    setExpensePicker(null);
+  };
+
+  const handleExcludeFromSplit = (expenseId) => {
+    if (!expenseId) return;
+    onSetExcludeFromSplit?.(expenseId, true);
+  };
+
+  const handleRestoreSplit = (expenseId) => {
+    if (!expenseId) return;
+    onSetExcludeFromSplit?.(expenseId, false);
   };
 
   const total = useMemo(() => expenses.reduce((s, e) => s + Number(e?.hkdAmount || 0), 0), [expenses]);
@@ -1019,111 +1120,23 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
     </section>
   );
 
-  const settleHeadlineAmount = settlement.transfers.reduce((sum, tr) => sum + Number(tr.amount || 0), 0);
-
   const settleSection = (
-    <section
+    <SettlementCard
       key="settle"
-      data-section="settle"
-      className="jr-taped-card jr-grid relative min-w-0 space-y-2 p-3.5 lg:order-3"
-    >
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
-        <WashiLabel tilt={-1}>{t('notebook.charts.settleTitle')}</WashiLabel>
-        {settleHeadlineAmount > 0 && (
-          <p className="font-display text-sm font-bold tabular-nums text-ink-soft">
-            {fmt(settleHeadlineAmount)}
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-2">
-        {settlement.rows.map((row) => {
-          const isPositive = row.net > 0.5;
-          const isNegative = row.net < -0.5;
-          const isSettled = !isPositive && !isNegative;
-          return (
-            <button
-              key={row.person}
-              type="button"
-              data-testid={`chart-person-${row.person}`}
-              aria-haspopup="dialog"
-              aria-expanded={settlePerson === row.person}
-              onClick={() => setSettlePerson(row.person)}
-              className="flex min-h-11 w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/40 bg-paper px-3 py-2 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-            >
-              <span className="min-w-0 flex-1 break-words font-display text-xs font-semibold tabular-nums text-ink">
-                {t('notebook.charts.personSummary', {
-                  name: displayPerson(row.person),
-                  paid: fmt(row.paid),
-                  owed: fmt(row.owed),
-                })}
-              </span>
-              <span
-                className={`shrink-0 whitespace-nowrap font-display text-sm font-bold tabular-nums ${
-                  isPositive ? 'text-route' : isNegative ? 'text-stamp' : 'text-ink-muted'
-                }`}
-              >
-                {isSettled ? t('notebook.settle.settled') : formatNet(row.net)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="space-y-1.5 pt-1">
-        {settlement.transfers.length > 0 ? (
-          settlement.transfers.map((tr) => (
-            <div
-              key={`${tr.from}-${tr.to}`}
-              className="min-w-0 space-y-1 rounded-sm border border-route/40 bg-route-soft/60 px-3 py-2 font-display text-sm font-bold tabular-nums text-route"
-            >
-              <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 break-words">
-                  {t('notebook.charts.transferLine', {
-                    from: displayPerson(tr.from),
-                    to: displayPerson(tr.to),
-                    amount: fmt(tr.amount),
-                  })}
-                </span>
-                {participants.length >= 2 && (
-                  <button
-                    type="button"
-                    data-testid="settle-mark-repaid"
-                    onClick={() => handleMarkRepaid(tr)}
-                    className="jr-btn-navy inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-3 font-hand text-xs font-bold text-paper transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-                  >
-                    {t('notebook.settle.markRepaid')}
-                  </button>
-                )}
-              </div>
-              {participants.length >= 2 && (
-                <button
-                  type="button"
-                  data-testid="settle-one-expense"
-                  onClick={() => setExpensePicker({ from: tr.from, to: tr.to })}
-                  className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center font-hand text-sm font-bold text-route underline decoration-route/40 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-                >
-                  {t('notebook.settle.settleOneExpense')}
-                </button>
-              )}
-            </div>
-          ))
-        ) : (
-          <div className="flex min-h-11 items-center justify-center rounded-sm border border-ink-soft/40 bg-paper px-3 py-2 font-hand text-sm font-bold text-route">
-            <span>{t('notebook.charts.allSettled')}</span>
-          </div>
-        )}
-      </div>
-
-      {participants.length > 0 && (
-        <p className="min-w-0 break-words text-xs text-ink-muted">
-          {t('notebook.charts.sharedSplitBy', {
-            names: participants.map(displayPerson).join(t('notebook.charts.nameSeparator')),
-          })}
-        </p>
-      )}
-    </section>
+      settlement={settlement}
+      board={board}
+      participantsCount={participants.length}
+      displayPerson={displayPerson}
+      fmt={fmt}
+      t={t}
+      onMarkAll={handleMarkAllRepaid}
+      onPaid={handleSettleOneExpense}
+      onExclude={handleExcludeFromSplit}
+      onRestore={handleRestoreSplit}
+      onOpenPerson={setSettlePerson}
+    />
   );
+
 
   const emptySection = (
     <section
@@ -1206,6 +1219,59 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
           >
             {Icon.x('h-4 w-4')}
           </button>
+        </div>
+
+        <div
+          data-testid="settle-sheet-formula"
+          className="min-w-0 space-y-1.5 rounded-sm border border-ink-soft/45 bg-paper px-3 py-2.5"
+        >
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <span className="font-hand text-sm font-bold text-ink">{t('notebook.settle.formulaPaid')}</span>
+            <span data-testid="settle-sheet-paid-total" className="shrink-0 whitespace-nowrap font-display text-sm font-bold tabular-nums text-ink">
+              {fmt(breakdown.paidTotal)}
+            </span>
+          </div>
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <span className="font-hand text-sm font-bold text-ink">{t('notebook.settle.formulaOwed')}</span>
+            <span data-testid="settle-sheet-owed-total" className="shrink-0 whitespace-nowrap font-display text-sm font-bold tabular-nums text-ink">
+              {fmt(breakdown.owedTotal)}
+            </span>
+          </div>
+          {(personSettleRow?.repaid || 0) > 0.5 ? (
+            <div data-testid="settle-sheet-repaid" className="flex min-w-0 items-baseline justify-between gap-2">
+              <span className="font-hand text-sm font-bold text-ink">{t('notebook.settle.formulaRepaid')}</span>
+              <span className="shrink-0 whitespace-nowrap font-display text-sm font-bold tabular-nums text-route">
+                {fmt(personSettleRow.repaid)}
+              </span>
+            </div>
+          ) : null}
+          {(personSettleRow?.received || 0) > 0.5 ? (
+            <div data-testid="settle-sheet-received" className="flex min-w-0 items-baseline justify-between gap-2">
+              <span className="font-hand text-sm font-bold text-ink">{t('notebook.settle.formulaReceived')}</span>
+              <span className="shrink-0 whitespace-nowrap font-display text-sm font-bold tabular-nums text-stamp">
+                {fmt(personSettleRow.received)}
+              </span>
+            </div>
+          ) : null}
+          <p className="min-w-0 break-words text-xs text-ink-muted">{t('notebook.settle.formulaEquation')}</p>
+          <div className="flex min-w-0 items-baseline justify-between gap-2 border-t border-dashed border-ink-soft/40 pt-1.5">
+            <span className="font-hand text-sm font-bold text-ink">{t('notebook.settle.formulaResult')}</span>
+            <span
+              data-testid="settle-sheet-balance"
+              className={`shrink-0 whitespace-nowrap font-display text-base font-bold tabular-nums ${
+                (personSettleRow?.net ?? breakdown.net) > 0.5
+                  ? 'text-route'
+                  : (personSettleRow?.net ?? breakdown.net) < -0.5
+                    ? 'text-stamp'
+                    : 'text-ink-muted'
+              }`}
+            >
+              {formatNetAmount(personSettleRow?.net ?? breakdown.net, accountingCurrency)}
+            </span>
+          </div>
+          <p data-testid="settle-sheet-exclude-note" className="min-w-0 break-words text-xs text-ink-muted">
+            {t('notebook.settle.excludeNote')}
+          </p>
         </div>
 
         {/* Paid section */}
@@ -1452,24 +1518,6 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
           )}
         </div>
 
-        {/* Net row */}
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/45 bg-paper px-3 py-2.5">
-          <span className="min-w-0 font-hand text-sm font-bold text-ink">
-            {t('notebook.settle.netLabel')}
-          </span>
-          <span
-            className={`shrink-0 whitespace-nowrap font-display text-base font-bold tabular-nums ${
-              (personSettleRow?.net ?? breakdown.net) > 0.5
-                ? 'text-route'
-                : (personSettleRow?.net ?? breakdown.net) < -0.5
-                  ? 'text-stamp'
-                  : 'text-ink-muted'
-            }`}
-          >
-            {formatNetAmount(personSettleRow?.net ?? breakdown.net, accountingCurrency)}
-          </span>
-        </div>
-
         {/* View in ledger link button */}
         <button
           type="button"
@@ -1485,19 +1533,6 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
         </button>
       </div>
     </div>
-  ) : null;
-
-  const expensePickerNode = expensePicker ? (
-    <ExpensePickerSheet
-      pair={expensePicker}
-      forward={expensePickerShares.forward}
-      back={expensePickerShares.back}
-      onClose={() => setExpensePicker(null)}
-      onPick={handleSettleOneExpense}
-      displayPerson={displayPerson}
-      fmt={fmt}
-      t={t}
-    />
   ) : null;
 
   const chartsTitle = t('notebook.charts.title');
@@ -1542,8 +1577,6 @@ export default function ChartsView({ trip, today, onOpenDay, onOpenLedger, settl
 
       {settleSheetNode &&
         (typeof document !== 'undefined' ? createPortal(settleSheetNode, document.body) : settleSheetNode)}
-      {expensePickerNode &&
-        (typeof document !== 'undefined' ? createPortal(expensePickerNode, document.body) : expensePickerNode)}
     </div>
   );
 }

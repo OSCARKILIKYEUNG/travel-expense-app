@@ -351,4 +351,35 @@ describe('adaptTripForNotebook & NotebookApp smoke render', () => {
     expect(html).toContain('data-testid="home"');
     expect(html).toContain('空白旅程');
   });
+
+  it('keeps excludeFromSplit when an edit omits the key and stores an explicit false', () => {
+    const existing = {
+      id: 'exp-1',
+      store: '店',
+      currency: 'HKD',
+      originalAmount: 80,
+      hkdAmount: 80,
+      date: '2026年10月22日',
+      excludeFromSplit: true,
+      createdAt: '2026-10-22T00:00:00.000Z',
+    };
+    const kept = preparePersistedExpense(
+      { id: 'exp-1', store: '店', currency: 'HKD', originalAmount: 80, date: '2026-10-22' },
+      { existing, tripCurrency: 'HKD', exchangeRates: { HKD: 1 } },
+    );
+    expect(kept.record.excludeFromSplit).toBe(true);
+
+    const cleared = preparePersistedExpense(
+      {
+        id: 'exp-1',
+        store: '店',
+        currency: 'HKD',
+        originalAmount: 80,
+        date: '2026-10-22',
+        excludeFromSplit: false,
+      },
+      { existing, tripCurrency: 'HKD', exchangeRates: { HKD: 1 } },
+    );
+    expect(cleared.record.excludeFromSplit).toBe(false);
+  });
 });

@@ -318,6 +318,8 @@ export function scanResultToFormFields(
     discount,
     note,
     scanned: true,
+    // The scan must not overwrite a choice the user already made on this draft.
+    excludeFromSplit: cur.excludeFromSplit === true,
   };
   if ('id' in next) {
     delete next.id;

@@ -386,3 +386,22 @@ describe('rate refresh leaves settlement snapshots alone', () => {
     expect(DataService.loadTripsData().trips.find((t) => t.id === TRIP_A).settlements).toEqual(settlements);
   });
 });
+
+describe('DataService excludeFromSplit', () => {
+  it('preserves the flag on the expenses cache and the trips_data blob', () => {
+    seedTrips(undefined);
+    const expenses = [
+      { id: 'e1', hkdAmount: 100, currency: 'HKD', originalAmount: 100, excludeFromSplit: true },
+      { id: 'e2', hkdAmount: 40, currency: 'HKD', originalAmount: 40 },
+      { id: 'e3', hkdAmount: 10, currency: 'HKD', originalAmount: 10, excludeFromSplit: 'yes' },
+    ];
+    DataService.saveExpenses(expenses);
+    DataService.updateCurrentTripExpenses(expenses);
+
+    const stored = DataService.loadTripsData().trips.find((trip) => trip.id === TRIP_A).expenses;
+    expect(stored.find((expense) => expense.id === 'e1').excludeFromSplit).toBe(true);
+    expect(stored.find((expense) => expense.id === 'e2').excludeFromSplit).toBeUndefined();
+    expect(stored.find((expense) => expense.id === 'e3').excludeFromSplit).toBe(false);
+    expect(DataService.loadExpenses().find((expense) => expense.id === 'e1').excludeFromSplit).toBe(true);
+  });
+});

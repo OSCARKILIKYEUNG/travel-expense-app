@@ -403,3 +403,21 @@ describe('DataService.patchTrip — notebook fields persistence', () => {
     expect(after2.settings.people).toEqual(originalPeople);
   });
 });
+
+describe('excludeFromSplit round-trip', () => {
+  it('keeps an explicit flag, preserves an omitted flag from the existing expense, and clears on false', () => {
+    const base = { id: 'e1', store: '店', currency: 'HKD', originalAmount: 80, hkdAmount: 80, excludeFromSplit: true };
+    expect(toRefExpense(base).excludeFromSplit).toBe(true);
+    expect(toRefExpense({ ...base, excludeFromSplit: false }).excludeFromSplit).toBe(false);
+    expect(toRefExpense({ id: 'e2', store: '店' }).excludeFromSplit).toBeUndefined();
+
+    const kept = fromRefExpense({ store: '店' }, { existing: base });
+    expect(kept.excludeFromSplit).toBe(true);
+    const cleared = fromRefExpense({ store: '店', excludeFromSplit: false }, { existing: base });
+    expect(cleared.excludeFromSplit).toBe(false);
+    const added = fromRefExpense({ store: '店', excludeFromSplit: true }, { existing: { id: 'e2', store: '舊' } });
+    expect(added.excludeFromSplit).toBe(true);
+    const untouched = fromRefExpense({ store: '店' }, { existing: { id: 'e3', store: '舊' } });
+    expect(untouched.excludeFromSplit).toBeUndefined();
+  });
+});

@@ -208,6 +208,7 @@ export default function NotebookApp({
   onAddSettlement,
   onUpdateSettlement,
   onRemoveSettlement,
+  onSetExcludeFromSplit,
   onSaveRate,
   uiLanguage,
   onChangeUiLanguage,
@@ -514,6 +515,46 @@ export default function NotebookApp({
         );
         return true;
       },
+      addAll: (list) => {
+        const saved = [];
+        for (const settlement of list || []) {
+          if (!settlement || typeof settlement !== 'object') continue;
+          const now = new Date().toISOString();
+          const row = {
+            ...settlement,
+            id: settlement.id || `stl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            tripId: settlement.tripId || trip.id,
+            from: String(settlement.from ?? '').trim(),
+            to: String(settlement.to ?? '').trim(),
+            amount: Number(settlement.amount) || 0,
+            currency: settlement.currency || trip.accountingCurrency || 'HKD',
+            hkdAmount: Number(settlement.hkdAmount) || 0,
+            rate: Number(settlement.rate) > 0 ? Number(settlement.rate) : 1,
+            date: settlement.date == null ? today : String(settlement.date),
+            note: settlement.note == null ? '' : String(settlement.note),
+            createdAt: settlement.createdAt || now,
+            updatedAt: settlement.updatedAt || now,
+          };
+          const linkedExpenseId = settlement.expenseId == null ? '' : String(settlement.expenseId).trim();
+          if (linkedExpenseId) row.expenseId = linkedExpenseId;
+          else delete row.expenseId;
+          saved.push(addSilent(row) || row);
+        }
+        if (saved.length === 0) return [];
+        showToast(
+          saved.length === 1
+            ? t('notebook.settle.toastRecorded', {
+                from: saved[0].from,
+                to: saved[0].to,
+                amount: fmtAmount(saved[0].hkdAmount),
+              })
+            : t('notebook.settle.toastRecordedAll', { count: saved.length }),
+          () => {
+            saved.forEach((row) => removeByIdSilent(row.id));
+          },
+        );
+        return saved;
+      },
     };
   }, [
     trip.id,
@@ -527,6 +568,30 @@ export default function NotebookApp({
     showToast,
     t,
   ]);
+
+  const applyExcludeFlag = useCallback((expenseId, flag) => {
+    if (onSetExcludeFromSplit) {
+      onSetExcludeFromSplit(expenseId, flag);
+      return;
+    }
+    updateActiveMockTrip((current) => ({
+      ...current,
+      expenses: (Array.isArray(current?.expenses) ? current.expenses : []).map((expense) => (
+        String(expense?.id) === String(expenseId)
+          ? { ...expense, excludeFromSplit: flag }
+          : expense
+      )),
+    }));
+  }, [onSetExcludeFromSplit, updateActiveMockTrip]);
+
+  const setExcludeFromSplit = useCallback((expenseId, next) => {
+    const flag = next === true;
+    applyExcludeFlag(expenseId, flag);
+    showToast(
+      flag ? t('notebook.settle.excludedToast') : t('notebook.settle.restoredToast'),
+      () => applyExcludeFlag(expenseId, !flag),
+    );
+  }, [applyExcludeFlag, showToast, t]);
 
   const toastPaused = toastHover || toastFocus;
   const prevScreenRef = useRef(route.screen);
@@ -1254,6 +1319,7 @@ export default function NotebookApp({
         trip={trip}
         today={today}
         settlementActions={settlementActions}
+        onSetExcludeFromSplit={setExcludeFromSplit}
         onOpenDay={(iso) => openDay(iso, 'expenses')}
         onOpenLedger={(f) => go(ledgerHash(f))}
       />

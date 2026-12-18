@@ -1187,3 +1187,19 @@ describe('scan date fallback — selected calendar day vs today + localized toas
     }
   });
 });
+
+describe('scanResultToFormFields — excludeFromSplit', () => {
+  it('keeps the form choice and does not copy the flag from the scan', () => {
+    const kept = scanResultToFormFields(
+      { payer: 'Oscar', originalAmount: 100, store: 'Shop', currency: 'JPY', excludeFromSplit: false },
+      { currentForm: { payer: 'Oscar', excludeFromSplit: true }, payerDefault: 'Oscar' },
+    );
+    expect(kept.excludeFromSplit).toBe(true);
+
+    const fresh = scanResultToFormFields(
+      { originalAmount: 100, store: 'Shop', currency: 'JPY', excludeFromSplit: true },
+      { payerDefault: 'Oscar' },
+    );
+    expect(fresh.excludeFromSplit).toBe(false);
+  });
+});
