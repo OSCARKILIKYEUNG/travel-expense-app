@@ -784,4 +784,89 @@ describe('receipt line disclosure', () => {
     expect(screen.getByTestId('receipt-item-row').textContent).toContain('茶');
     expect(screen.getByTestId('receipt-items-disclaimer')).toBeTruthy();
   });
+
+  it('shows assignee pills on the ledger card only when mixed or named, and shows no pills when all items are 共同', () => {
+    // 1. All-共同 card: no pills at all
+    const sharedCard = renderCard(cardExpense({
+      id: 'all-shared',
+      assignedTo: '共同',
+      scanned: true,
+      items: [
+        { name: '綠茶', price: 150 },
+        { name: '飯糰', price: 180, assignedTo: '共同' },
+      ],
+    }));
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    expect(screen.queryAllByTestId('receipt-item-assignee')).toHaveLength(0);
+    sharedCard.unmount();
+
+    // 2. Mixed assignees on a 共同 card: shows pills beside item names on the same line
+    const mixedCard = renderCard(cardExpense({
+      id: 'mixed-card',
+      assignedTo: '共同',
+      scanned: true,
+      items: [
+        { name: '綠茶', price: 150, assignedTo: 'OSCAR' },
+        { name: '飯糰', price: 180 },
+      ],
+    }));
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    const badges = screen.getAllByTestId('receipt-item-assignee');
+    expect(badges).toHaveLength(2);
+    expect(badges[0].textContent).toBe('OSCAR');
+    expect(badges[0].getAttribute('data-assignee')).toBe('OSCAR');
+    expect(badges[1].textContent).toBe('共同');
+    expect(badges[1].getAttribute('data-assignee')).toBe('共同');
+    // Pill sits on the first <p> line beside the item name, not adding a 3rd <p> line
+    const rows = screen.getAllByTestId('receipt-item-row');
+    expect(rows[0].querySelectorAll(':scope > p')).toHaveLength(2);
+    expect(rows[0].querySelector(':scope > p').contains(badges[0])).toBe(true);
+    mixedCard.unmount();
+
+    // 3. Card assigned to a named person with an item explicitly marked 共同
+    renderCard(cardExpense({
+      id: 'person-card',
+      assignedTo: 'OSCAR',
+      scanned: true,
+      items: [
+        { name: '咖啡', price: 400 },
+        { name: '甜點', price: 600, assignedTo: '共同' },
+      ],
+    }));
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    const personBadges = screen.getAllByTestId('receipt-item-assignee');
+    expect(personBadges).toHaveLength(2);
+    expect(personBadges[0].textContent).toBe('OSCAR');
+    expect(personBadges[1].textContent).toBe('共同');
+  });
+
+  it('does not repeat the card assignee pill when every item simply follows a named card assignee', () => {
+    renderCard(cardExpense({
+      id: 'person-card-follows',
+      assignedTo: 'OSCAR',
+      scanned: true,
+      items: [
+        { name: '咖啡', price: 400 },
+        { name: '甜點', price: 600, assignedTo: 'OSCAR' },
+      ],
+    }));
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    expect(screen.getAllByTestId('receipt-item-row')).toHaveLength(2);
+    expect(screen.queryAllByTestId('receipt-item-assignee')).toHaveLength(0);
+  });
+
+  it('shows pills when every item is assigned to one named person but the card itself is 共同', () => {
+    renderCard(cardExpense({
+      id: 'shared-card-all-oscar',
+      assignedTo: '共同',
+      scanned: true,
+      items: [
+        { name: '咖啡', price: 400, assignedTo: 'OSCAR' },
+        { name: '甜點', price: 600, assignedTo: 'OSCAR' },
+      ],
+    }));
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    const badges = screen.getAllByTestId('receipt-item-assignee');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['OSCAR', 'OSCAR']);
+  });
 });

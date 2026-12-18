@@ -117,9 +117,24 @@ export function expenseAllocation(expense, people, exchangeRates = null) {
     moved += share;
   }
 
+  // Items explicitly marked 共同 are shared even when the card itself names a person.
+  // Blank item assignees still follow the card, so old bills are unchanged.
+  const card = cardAssigneeBucket(expense);
+  if (card !== '共同') {
+    const explicitShared = (expense?.items || []).some(
+      (item) => String(item?.assignedTo ?? '').trim() === '共同',
+    );
+    if (explicitShared) {
+      const share = Number(getPartialMatchPersonShareHKD(expense, '共同', exchangeRates, '共同')) || 0;
+      if (share !== 0) {
+        buckets['共同'] = (buckets['共同'] || 0) + share;
+        moved += share;
+      }
+    }
+  }
+
   const remainder = hkd - moved;
   if (remainder !== 0) {
-    const card = cardAssigneeBucket(expense);
     buckets[card] = (buckets[card] || 0) + remainder;
   }
   return buckets;

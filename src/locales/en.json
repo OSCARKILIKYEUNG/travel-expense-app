@@ -935,7 +935,10 @@
       "actualInvalid": "Paid amount must be a number, including zero or negative, or blank to clear",
       "quantityInvalid": "Quantity must be a positive number, or blank to clear",
       "namePlaceholder": "Item name",
-      "amountPlaceholder": "Amount"
+      "amountPlaceholder": "Amount",
+      "assignToAria": "Assign {{name}} to",
+      "splitSummaryLabel": "Split by item",
+      "billAssigneeHint": "Unmarked items follow this assignee"
     },
     "expenseCard": {
       "scanned": "Scanned",

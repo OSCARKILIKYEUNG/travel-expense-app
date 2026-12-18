@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import ReceiptItemsEditor from './ReceiptItemsEditor';
+import { itemAssigneeChoice } from './receiptItemDraft';
 import {
   formatRecordedAmount,
   normalizeReceiptItemsForDisplay,
@@ -71,7 +72,7 @@ function useDisclosureOpen({ identity, revealToken = 0, editable = false, errors
   return [open, setOpen];
 }
 
-function ReadOnlyReceiptItems({ view, currency, t }) {
+function ReadOnlyReceiptItems({ view, currency, assignedTo = '共同', t }) {
   if (view.empty) {
     return (
       <p data-testid="receipt-items-empty" className="m-0 break-words px-2 py-1 text-sm text-ink-soft" style={wrapStyle}>
@@ -79,11 +80,19 @@ function ReadOnlyReceiptItems({ view, currency, t }) {
       </p>
     );
   }
+  const effectiveAssignees = view.rows.map((row) => itemAssigneeChoice(row.assignedTo, assignedTo));
+  // Show pills only when the receipt is actually split per item: at least one item's
+  // effective assignee differs from the card assignee. A bill assigned to OSCAR whose
+  // items all follow OSCAR stays clean (no repeated OSCAR pill on every row).
+  const cardAssignee = itemAssigneeChoice('', assignedTo);
+  const showAssignees = effectiveAssignees.some((assignee) => assignee !== cardAssignee);
   return (
     <>
       <ul data-testid="receipt-items-list" className="m-0 list-outside list-disc py-0 pl-4 pr-0">
-        {view.rows.map((row) => {
+        {view.rows.map((row, index) => {
           const code = row.currency || currency || '';
+          const effective = effectiveAssignees[index];
+          const isShared = effective === '共同';
           return (
             <li
               key={row.key}
@@ -99,6 +108,19 @@ function ReadOnlyReceiptItems({ view, currency, t }) {
                     <span className="sr-only">
                       {t('notebook.receiptItems.qty', { qty: formatRecordedAmount(row.quantity) })}
                     </span>
+                  </span>
+                )}
+                {showAssignees && (
+                  <span
+                    data-testid="receipt-item-assignee"
+                    data-assignee={effective}
+                    className={
+                      isShared
+                        ? 'ml-1.5 inline-block font-hand text-xs font-normal leading-snug text-ink-muted'
+                        : 'ml-1.5 inline-block rounded-sm border border-ink-soft/35 bg-route-soft/75 px-1.5 py-0 font-hand text-xs font-bold leading-snug text-route'
+                    }
+                  >
+                    {isShared ? t('expenseCard.shared') : effective}
                   </span>
                 )}
               </p>
@@ -161,6 +183,8 @@ export default function ReceiptItemsDisclosure({
   errors = [],
   revealToken = 0,
   composingRef,
+  people = ['共同'],
+  billAssignedTo = '共同',
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage || i18n.language || 'zh-TW';
@@ -211,6 +235,8 @@ export default function ReceiptItemsDisclosure({
               nextRowKey={nextRowKey}
               revealToken={revealToken}
               composingRef={composingRef}
+              people={people}
+              billAssignedTo={billAssignedTo}
             />
             {editorDrafts.length > 0 ? (
               <p
@@ -223,7 +249,7 @@ export default function ReceiptItemsDisclosure({
             ) : null}
           </>
         ) : (
-          <ReadOnlyReceiptItems view={view} currency={currency} t={t} />
+          <ReadOnlyReceiptItems view={view} currency={currency} assignedTo={billAssignedTo} t={t} />
         )}
       </ItemsRegion>
     </div>
@@ -234,7 +260,13 @@ export default function ReceiptItemsDisclosure({
  * Saved ticket only. The paper slip and chevron are one control in the amount column.
  * The line list stays in the ticket body and is hidden until opened.
  */
-export function useSavedReceiptItems({ items, currency = '', scanned = false, identity = '' }) {
+export function useSavedReceiptItems({
+  items,
+  currency = '',
+  scanned = false,
+  identity = '',
+  assignedTo = '共同',
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage || i18n.language || 'zh-TW';
   const view = normalizeReceiptItemsForDisplay(items, { lang, scanned });
@@ -278,7 +310,7 @@ export function useSavedReceiptItems({ items, currency = '', scanned = false, id
       style={frameStyle}
     >
       <ItemsRegion panelId={panelId} buttonId={buttonId} open={open}>
-        {open ? <ReadOnlyReceiptItems view={view} currency={currency} t={t} /> : null}
+        {open ? <ReadOnlyReceiptItems view={view} currency={currency} assignedTo={assignedTo} t={t} /> : null}
       </ItemsRegion>
     </div>
   );

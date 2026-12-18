@@ -3,7 +3,11 @@ import {
   commitItemDrafts,
   createEmptyRowDraft,
   createItemDrafts,
+  itemAssigneeChoice,
+  normalizeBillAssignee,
   parseDraftAmount,
+  storedItemAssignee,
+  withDraftAssignee,
   withDraftField,
   withoutDraftRow,
 } from './receiptItemDraft';
@@ -185,5 +189,28 @@ describe('receipt item drafts', () => {
 
     const removed = commitItemDrafts([], { sourceCount: 2 });
     expect(removed).toMatchObject({ ok: true, dirty: true, items: [] });
+  });
+
+  it('resolves and commits per-item assignees relative to the bill assignee', () => {
+    expect(normalizeBillAssignee('')).toBe('共同');
+    expect(normalizeBillAssignee('  OSCAR ')).toBe('OSCAR');
+    expect(itemAssigneeChoice('', '共同')).toBe('共同');
+    expect(itemAssigneeChoice('', 'OSCAR')).toBe('OSCAR');
+    expect(itemAssigneeChoice('共同', 'OSCAR')).toBe('共同');
+    expect(storedItemAssignee('共同', '共同')).toBe('');
+    expect(storedItemAssignee('OSCAR', 'OSCAR')).toBe('');
+    expect(storedItemAssignee('共同', 'OSCAR')).toBe('共同');
+    expect(storedItemAssignee('BARBIE', '共同')).toBe('BARBIE');
+
+    const base = [{ name: '抹茶', price: 300 }, { name: '可樂', price: 150, assignedTo: 'OSCAR' }];
+    let drafts = createItemDrafts(base, 'assign');
+    drafts = withDraftAssignee(drafts, drafts[0].key, 'BARBIE', '共同');
+    drafts = withDraftAssignee(drafts, drafts[1].key, '共同', '共同');
+    const committed = commitItemDrafts(drafts, { sourceCount: 2 });
+    expect(committed.ok).toBe(true);
+    expect(committed.dirty).toBe(true);
+    expect(committed.items[0]).toEqual({ name: '抹茶', price: 300, assignedTo: 'BARBIE' });
+    expect(committed.items[1]).toEqual({ name: '可樂', price: 150 });
+    expect(Object.prototype.hasOwnProperty.call(committed.items[1], 'assignedTo')).toBe(false);
   });
 });

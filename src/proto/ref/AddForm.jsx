@@ -14,7 +14,7 @@ import IncludedTaxSection from './IncludedTaxSection';
 import PaidAmountFormula from './PaidAmountFormula';
 import { readIncludedTaxDisplayAmount } from './paidAmountFormula';
 import ReceiptItemsDisclosure from './ReceiptItemsDisclosure';
-import { commitItemDrafts, createItemDrafts } from './receiptItemDraft';
+import { commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
 import { resolveReceiptItemSource } from './receiptItemsDisplay';
 import { defaultPayer, defaultTime, saveBlockReason } from './refRules';
 import { isJointPayer, JOINT_PAYER } from './refShares';
@@ -376,6 +376,16 @@ export default function AddForm({
     receiptType: receiptTypeEvidence,
   };
   const editableItems = itemSource.identity !== 'manual';
+  const activeItemDrafts =
+    itemBundle.identity === itemSource.identity
+      ? itemBundle.drafts
+      : createItemDrafts(itemSource.items, itemSource.identity);
+  const billAssigneeNormalized = normalizeBillAssignee(f.assignedTo);
+  const hasPerItemAssignee = activeItemDrafts.some(
+    (row) =>
+      row.kind === 'edit' &&
+      itemAssigneeChoice(row.fields?.assignedTo?.text, f.assignedTo) !== billAssigneeNormalized,
+  );
   const nextRowKey = () => {
     rowSeq.current += 1;
     const prefix = String(itemSource.identity).replace(/[^A-Za-z0-9_-]/g, '-') || 'items';
@@ -569,12 +579,14 @@ export default function AddForm({
           scanned={itemSource.scanned}
           identity={itemSource.identity}
           editable={editableItems}
-          drafts={itemBundle.identity === itemSource.identity ? itemBundle.drafts : createItemDrafts(itemSource.items, itemSource.identity)}
+          drafts={activeItemDrafts}
           onDraftsChange={onDraftsChange}
           nextRowKey={nextRowKey}
           errors={itemErrors}
           revealToken={itemReveal}
           composingRef={composingRef}
+          people={people}
+          billAssignedTo={f.assignedTo}
         />
 
         {(payers.length > 0 || isJointPayer(f.payer)) && (
@@ -854,6 +866,11 @@ export default function AddForm({
               </option>
             ))}
           </select>
+          {hasPerItemAssignee && (
+            <p data-testid="form-assign-hint" className="m-0 mt-1 font-hand text-xs text-ink-muted">
+              {t('notebook.receiptItems.billAssigneeHint')}
+            </p>
+          )}
         </div>
 
         <div className="rounded-sm border border-ink-soft/45 bg-paper">

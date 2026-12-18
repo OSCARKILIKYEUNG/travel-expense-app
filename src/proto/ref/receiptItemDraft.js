@@ -71,6 +71,7 @@ function rowFromSource(item, key) {
       price: textField(priceText(item)),
       priceActual: { ...textField(actual === null ? '' : String(actual)), present: actual !== null },
       quantity: { ...textField(quantity === null ? '' : quantity), present: quantity !== null },
+      assignedTo: textField(typeof item.assignedTo === 'string' ? item.assignedTo : ''),
     },
   };
 }
@@ -92,8 +93,59 @@ export function createEmptyRowDraft(key) {
       price: textField(''),
       priceActual: { ...textField(''), present: false },
       quantity: { ...textField(''), present: false },
+      assignedTo: textField(''),
     },
   };
+}
+
+
+export function normalizeBillAssignee(value) {
+  const text = String(value ?? '').trim();
+  return text || '共同';
+}
+
+/**
+ * Stored item assignee -> the choice shown in the editor.
+ * Blank follows the bill assignee. An explicit 共同 stays 共同 even when the bill names a person.
+ */
+export function itemAssigneeChoice(stored, billAssignedTo) {
+  const text = String(stored ?? '').trim();
+  return text || normalizeBillAssignee(billAssignedTo);
+}
+
+/**
+ * Choice -> stored item assignee.
+ * Same as the bill assignee is stored as blank, so the item keeps following the bill.
+ * 共同 on a bill assigned to a person is stored explicitly.
+ */
+export function storedItemAssignee(choice, billAssignedTo) {
+  const text = String(choice ?? '').trim();
+  if (!text || text === normalizeBillAssignee(billAssignedTo)) return '';
+  return text;
+}
+
+export function withDraftAssignee(drafts, key, choice, billAssignedTo) {
+  const stored = storedItemAssignee(choice, billAssignedTo);
+  return drafts.map((row) => {
+    if (row.key !== key || row.kind !== 'edit' || !row.fields?.assignedTo) return row;
+    const current = row.fields.assignedTo;
+    const initialChoice = itemAssigneeChoice(current.initial, billAssignedTo);
+    const nextChoice = itemAssigneeChoice(stored, billAssignedTo);
+    return {
+      ...row,
+      fields: {
+        ...row.fields,
+        assignedTo: { ...current, text: stored, dirty: nextChoice !== initialChoice },
+      },
+    };
+  });
+}
+
+function applyAssignee(copy, field) {
+  if (!field?.dirty) return;
+  const text = String(field.text ?? '').trim();
+  if (!text) delete copy.assignedTo;
+  else copy.assignedTo = text;
 }
 
 export function withDraftField(drafts, key, field, text) {
@@ -209,6 +261,7 @@ function applyEditRow(row, errors) {
   }
   if (!applyActual(copy, raw, row.fields.priceActual, errors, row.key)) ok = false;
   if (!applyQuantity(copy, raw, row.fields.quantity, errors, row.key, row.isNew)) ok = false;
+  applyAssignee(copy, row.fields.assignedTo);
   return ok ? copy : null;
 }
 

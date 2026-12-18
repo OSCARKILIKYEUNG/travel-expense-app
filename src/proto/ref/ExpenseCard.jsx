@@ -103,6 +103,7 @@ export default function ExpenseCard({
     currency: readSourceCurrency(expense),
     scanned: isKnownScan(expense),
     identity: expense?.id != null ? String(expense.id) : 'expense',
+    assignedTo: expense?.assignedTo,
   });
   const [menu, setMenu] = useState(false);
   const [menuBox, setMenuBox] = useState(null);
