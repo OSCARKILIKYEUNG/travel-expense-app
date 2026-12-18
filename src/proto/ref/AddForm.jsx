@@ -59,6 +59,8 @@ export default function AddForm({
   scanDraft,
   onCancel,
   onSave,
+  batchContext = null,
+  batchInitialForm = null,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
   const defaultAssignee = people.includes('共同') ? '共同' : people[0] || '共同';
@@ -66,9 +68,40 @@ export default function AddForm({
   const resolvedPaymentDefault = paymentDefault || 'cash';
   const payers = people.filter((p) => p && p !== '共同' && !isJointPayer(p));
   const hasExternalScanner = typeof onRequestScan === 'function';
+  const isBatchEdit = Boolean(batchContext);
+  const restoredForm = batchInitialForm && typeof batchInitialForm === 'object' ? batchInitialForm : null;
   const activeDraft = scanDraft || scanState?.draft || null;
 
   const [f, setF] = useState(() => {
+    if (restoredForm) {
+      const amountSource =
+        restoredForm.amount !== undefined && restoredForm.amount !== null && String(restoredForm.amount).trim() !== ''
+          ? restoredForm.amount
+          : restoredForm.originalAmount;
+      return {
+        ...restoredForm,
+        id: undefined,
+        category: restoredForm.category || '飲食',
+        date: normalizeDate(restoredForm.date) || restoredForm.date || '',
+        time: restoredForm.time || restoredForm.receiptTime || '',
+        payer: isJointPayer(restoredForm.payer)
+          ? JOINT_PAYER
+          : restoredForm.payer || resolvedPayerDefault,
+        payment: restoredForm.payment || resolvedPaymentDefault,
+        amount: amountSource !== undefined && amountSource !== null ? String(amountSource) : '',
+        currency: restoredForm.currency || 'JPY',
+        store: restoredForm.store || '',
+        place: restoredForm.place || restoredForm.location || '',
+        assignedTo: restoredForm.assignedTo || defaultAssignee,
+        subtotal: restoredForm.subtotal ? String(restoredForm.subtotal) : '',
+        tax: restoredForm.tax ? String(restoredForm.tax) : '',
+        taxRefund: restoredForm.taxRefund ? String(restoredForm.taxRefund) : '',
+        discount: restoredForm.discount ? String(restoredForm.discount) : '',
+        note: restoredForm.note || '',
+        excludeFromSplit: restoredForm.excludeFromSplit === true,
+        scanned: true,
+      };
+    }
     if (initial) {
       return {
         ...initial,
@@ -119,10 +152,22 @@ export default function AddForm({
   });
   const [advanced, setAdvanced] = useState(false);
   const [demoScanned, setDemoScanned] = useState(() => Boolean(startScan && !hasExternalScanner));
+  const itemInitial = restoredForm
+    ? {
+        ...restoredForm,
+        id: undefined,
+        items: Array.isArray(restoredForm.items)
+          ? restoredForm.items
+          : Array.isArray(activeDraft?.items)
+            ? activeDraft.items
+            : [],
+        scanned: true,
+      }
+    : initial;
   const [itemBundle, setItemBundle] = useState(() => {
     const source = resolveReceiptItemSource({
-      initial,
-      scanDraft: activeDraft,
+      initial: itemInitial,
+      scanDraft: restoredForm ? null : activeDraft,
       scanToken: scanState?.token,
       demoScanned: Boolean(startScan && !hasExternalScanner),
     });
@@ -137,10 +182,12 @@ export default function AddForm({
   const rowSeq = useRef(0);
   const taxRowSeq = useRef(0);
   const composingRef = useRef(0);
-  const taxIdentity = initial
-    ? `edit:${initial.id ?? 'saved'}`
-    : `scan:${scanState?.token ?? activeDraft?.id ?? 'manual'}`;
-  const taxSource = initial || activeDraft || null;
+  const taxIdentity = restoredForm
+    ? `batch:${batchContext?.fileName ?? 'form'}`
+    : initial
+      ? `edit:${initial.id ?? 'saved'}`
+      : `scan:${scanState?.token ?? activeDraft?.id ?? 'manual'}`;
+  const taxSource = restoredForm || initial || activeDraft || null;
   const [taxBundle, setTaxBundle] = useState(() => ({
     identity: taxIdentity,
     draft: createIncludedTaxDraft(taxSource),
@@ -178,7 +225,7 @@ export default function AddForm({
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!startScan || initial) return;
+    if (!startScan || initial || isBatchEdit || restoredForm) return;
     if (hasExternalScanner) {
       onRequestScan({ date: defaultDate || '', fromForm: true, auto: true });
     } else {
@@ -191,7 +238,7 @@ export default function AddForm({
   );
 
   useEffect(() => {
-    if (!activeDraft || initial) return;
+    if (!activeDraft || initial || restoredForm) return;
     const tokenKey = scanState?.token || activeDraft;
     if (appliedTokenRef.current === tokenKey) return;
     appliedTokenRef.current = tokenKey;
@@ -321,6 +368,11 @@ export default function AddForm({
       excludeFromSplit: f.excludeFromSplit === true,
     };
     if (committed.dirty) payload.items = committed.items;
+    else if (isBatchEdit) {
+      if (Array.isArray(f.items)) payload.items = f.items;
+      else if (restoredForm && Array.isArray(restoredForm.items)) payload.items = restoredForm.items;
+      else if (Array.isArray(activeDraft?.items)) payload.items = activeDraft.items;
+    }
     if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
       payload.includedTaxAmount = taxCommit.patch.includedTaxAmount;
     } else {
@@ -331,7 +383,58 @@ export default function AddForm({
     } else {
       delete payload.includedTaxBreakdown;
     }
+    if (isBatchEdit) {
+      delete payload.id;
+    }
     onSave(payload);
+  };
+
+  const stageAndBack = () => {
+    if (composingRef.current > 0) return;
+    const committed = commitItemDrafts(itemBundle.drafts, { sourceCount: itemBundle.sourceCount });
+    const activeTaxDraft = taxBundle.identity === taxIdentity ? taxBundle.draft : createIncludedTaxDraft(taxSource);
+    const taxCommit = commitIncludedTaxDraft(activeTaxDraft);
+    if (!committed.ok || !taxCommit.ok) {
+      if (!committed.ok) {
+        setItemErrors(committed.errors);
+        setItemReveal((count) => count + 1);
+      }
+      if (!taxCommit.ok) {
+        setTaxErrors(taxCommit.errors);
+        setTaxReveal((count) => count + 1);
+      }
+      return;
+    }
+    if (itemErrors.length) setItemErrors([]);
+    if (taxErrors.length) setTaxErrors([]);
+    if (!valid) return;
+    const payload = {
+      ...f,
+      originalAmount: amt,
+      hkdAmount: hkd,
+      store: f.store.trim(),
+      time: f.time || '',
+      payer: isJointPayer(f.payer) ? JOINT_PAYER : f.payer,
+      payment: f.payment,
+      excludeFromSplit: f.excludeFromSplit === true,
+      scanned: true,
+    };
+    if (committed.dirty) payload.items = committed.items;
+    else if (Array.isArray(f.items)) payload.items = f.items;
+    else if (restoredForm && Array.isArray(restoredForm.items)) payload.items = restoredForm.items;
+    else if (Array.isArray(activeDraft?.items)) payload.items = activeDraft.items;
+    if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
+      payload.includedTaxAmount = taxCommit.patch.includedTaxAmount;
+    } else {
+      delete payload.includedTaxAmount;
+    }
+    if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxBreakdown')) {
+      payload.includedTaxBreakdown = taxCommit.patch.includedTaxBreakdown;
+    } else {
+      delete payload.includedTaxBreakdown;
+    }
+    delete payload.id;
+    batchContext?.onStageAndBack?.(payload);
   };
 
   const onDraftsChange = (drafts) => {
@@ -342,11 +445,20 @@ export default function AddForm({
     });
   };
 
-  const eyebrow = t('notebook.addForm.eyebrow');
-  const pageTitle = initial ? t('notebook.addForm.editTitle') : t('notebook.addForm.addTitle');
+  const eyebrow = isBatchEdit
+    ? t('notebook.addForm.batchEyebrow', {
+        index: batchContext?.index ?? 1,
+        total: batchContext?.total ?? 1,
+      })
+    : t('notebook.addForm.eyebrow');
+  const pageTitle = isBatchEdit
+    ? t('notebook.addForm.batchTitle')
+    : initial
+      ? t('notebook.addForm.editTitle')
+      : t('notebook.addForm.addTitle');
   const itemSource = resolveReceiptItemSource({
-    initial,
-    scanDraft: activeDraft,
+    initial: itemInitial,
+    scanDraft: restoredForm ? null : activeDraft,
     scanToken: scanState?.token,
     demoScanned: Boolean(demoScanned),
   });
@@ -363,7 +475,9 @@ export default function AddForm({
     if (taxErrors.length) setTaxErrors([]);
   }
   const taxDraft = taxBundle.identity === taxIdentity ? taxBundle.draft : createIncludedTaxDraft(taxSource);
-  const receiptTypeEvidence = String((initial?.receiptType) || (!initial && activeDraft?.receiptType) || '').trim();
+  const receiptTypeEvidence = String(
+    restoredForm?.receiptType || initial?.receiptType || (!initial && activeDraft?.receiptType) || '',
+  ).trim();
   const subtotalLabel = receiptTypeEvidence === 'tax_exclusive'
     ? t('notebook.addForm.subtotalExclusiveLabel')
     : t('notebook.addForm.subtotalInclusiveLabel');
@@ -400,29 +514,38 @@ export default function AddForm({
       className="w-full max-w-full min-w-0 overflow-x-hidden space-y-3.5 px-4 pb-6 pt-4 scroll-pb-28 lg:mx-auto lg:max-w-2xl"
       style={{ scrollPaddingBottom: '7rem' }}
     >
-      <div className="relative flex min-w-0 items-center gap-3">
+      <div className="relative flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           data-testid="back"
-          aria-label={t('notebook.addForm.backAria')}
-          onClick={onCancel}
-          className="jr-btn-paper inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          aria-label={isBatchEdit ? t('notebook.addForm.batchBackToList') : t('notebook.addForm.backAria')}
+          onClick={() => {
+            if (isBatchEdit) {
+              batchContext?.onBackToBatch?.();
+              return;
+            }
+            onCancel?.();
+          }}
+          className="jr-btn-paper inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-0 text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
           {Icon.back('h-5 w-5')}
         </button>
         <div className="min-w-0 flex-1">
-          {eyebrow && eyebrow !== pageTitle && (
-            <p className="font-hand text-xs font-bold tracking-wider text-ink-soft">
+          {eyebrow && (isBatchEdit || eyebrow !== pageTitle) && (
+            <p
+              data-testid={isBatchEdit ? 'form-batch-eyebrow' : undefined}
+              className="truncate font-hand text-xs font-bold tracking-wider text-ink-soft"
+            >
               {eyebrow}
             </p>
           )}
-          <h1 className="font-hand text-2xl font-bold leading-tight tracking-wider text-ink">
+          <h1 className="truncate font-hand text-xl font-bold leading-tight tracking-wider text-ink sm:text-2xl">
             {pageTitle}
           </h1>
         </div>
       </div>
 
-      {!initial && (
+      {!initial && !isBatchEdit && (
         <div className="relative min-w-0">
           <button
             type="button"
@@ -918,23 +1041,35 @@ export default function AddForm({
             {blockReason}
           </p>
         )}
-        <div className="flex min-w-0 gap-3">
-          <button
-            type="button"
-            data-testid="form-cancel"
-            onClick={onCancel}
-            className="jr-btn-paper inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap rounded-sm px-4 py-2.5 font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-          >
-            {t('notebook.addForm.cancel')}
-          </button>
+        <div className="flex min-w-0 items-center gap-2.5">
+          {isBatchEdit ? (
+            <button
+              type="button"
+              data-testid="form-batch-stage"
+              onClick={stageAndBack}
+              disabled={!valid}
+              className="jr-btn-paper inline-flex h-11 min-h-11 min-w-0 flex-1 items-center justify-center truncate whitespace-nowrap rounded-sm px-3 py-2 font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route disabled:pointer-events-none disabled:opacity-50"
+            >
+              {t('notebook.addForm.batchStageBack')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="form-cancel"
+              onClick={onCancel}
+              className="jr-btn-paper inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap rounded-sm px-4 py-2.5 font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {t('notebook.addForm.cancel')}
+            </button>
+          )}
           <button
             type="submit"
             data-testid="form-save"
             disabled={!valid}
-            className="jr-btn-navy inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-4 py-2.5 font-hand text-sm font-bold text-paper transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route disabled:pointer-events-none disabled:opacity-50"
+            className="jr-btn-navy inline-flex h-11 min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 truncate whitespace-nowrap rounded-sm px-3 py-2 font-hand text-sm font-bold text-paper transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route disabled:pointer-events-none disabled:opacity-50"
           >
-            {Icon.check('h-4 w-4')}
-            <span>{t('notebook.addForm.save')}</span>
+            {Icon.check('h-4 w-4 shrink-0')}
+            <span className="truncate">{isBatchEdit ? t('notebook.addForm.batchSaveOne') : t('notebook.addForm.save')}</span>
           </button>
         </div>
       </div>

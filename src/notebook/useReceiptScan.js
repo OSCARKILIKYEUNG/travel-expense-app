@@ -1,14 +1,24 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toRefExpense } from '../adapters/refDataAdapter';
 import { gateFilesBySourceHash, parseQueuedReceipts } from '../components/expense/uploadBatch';
 import { STRIPE_UI_ENABLED } from '../config/features';
 import i18n from '../i18n';
 import { defaultTime, isValidISODate, parseHHMM } from '../proto/ref/refRules';
 import { isJointPayer, JOINT_PAYER } from '../proto/ref/refShares';
+import { parseReceipt, buildExpenseFromAI } from '../services/AIService';
+import { getExchangeRate, resolveReceiptCurrency } from '../utils/currency';
 import { splitBatchByDuplicates, normalizeDate } from '../utils/duplicates';
 import { buildAllowedExpenseCategories } from '../utils/expenseCategories';
 import { isUploadBlocked } from '../utils/planView';
 import { resolveParseQueue } from '../utils/sourceHash';
+import {
+  BATCH_SCAN_CONCURRENCY,
+  createBatchItem,
+  createBatchWorkerPool,
+  revokeBatchItemThumbnail,
+  revokeBatchThumbnails,
+  shouldEnterBatchMode,
+} from './batchScanQueue';
 import {
   SCAN_DATE_FALLBACK_SELECTED_KEY,
   SCAN_DATE_FALLBACK_TODAY_KEY,
@@ -380,12 +390,31 @@ export function routeScannedSave(
   };
 }
 
+async function parseBatchQueueItem(item, deps) {
+  const parsed = await parseReceipt(item.file, deps?.customCats || [], deps?.accessToken || '');
+  if (parsed?._billing) deps?.applyBillingSnapshot?.(parsed._billing);
+  const currency = resolveReceiptCurrency(parsed, deps?.homeCurrencyCode, deps?.tripCurrency);
+  const rate = getExchangeRate(currency, deps?.exchangeRates || {});
+  return buildExpenseFromAI(
+    parsed,
+    item.index,
+    currency,
+    rate,
+    deps?.tripCurrency,
+    deps?.defaultAssignee,
+    deps?.allowedCategories ?? null,
+    item.hash,
+    deps?.fallbackDate || '',
+  );
+}
+
 /**
  * React hook for the notebook receipt scanner pipeline:
  * 1. Synchronous `requestScan()` checks `isUploadBlocked(planView)` and clicks the hidden file input.
  * 2. `handleFileChange` opens/keeps `AddForm`, sets loading banner, gates by `gateFilesBySourceHash`,
  *    and runs `parseQueuedReceipts`.
  * 3. Exposes `scanState`, `scanDraft` (`scanBase` for save), and `hashConflicts` for `HashDuplicateDialog`.
+ * 4. Two or more photos (or add-more while a batch is active) enter Batch Mode with a max-2 worker pool.
  */
 export function useReceiptScan({
   planView,
@@ -411,6 +440,13 @@ export function useReceiptScan({
   const pendingParseRef = useRef([]);
   const reviewingRef = useRef(false);
   const pendingScanRef = useRef({ date: '', dateSource: 'today', fromForm: false });
+  const appendToBatchRef = useRef(false);
+  const pendingBatchRouteRef = useRef(null);
+  const batchItemsRef = useRef([]);
+  const batchGenerationRef = useRef(0);
+  const batchFallbackRef = useRef({ date: '', source: 'today' });
+  const batchMissingDateCountRef = useRef(0);
+  const batchPoolRef = useRef(null);
 
   const [scanState, setScanState] = useState({
     status: 'idle',
@@ -420,15 +456,101 @@ export function useReceiptScan({
   });
   const [scanDraft, setScanDraft] = useState(null);
   const [hashConflicts, setHashConflicts] = useState([]);
-
-  const clearScan = useCallback(() => {
-    setScanDraft(null);
-    setScanState({ status: 'idle', message: '', draft: null, token: 0 });
-  }, []);
+  const [batchItems, setBatchItems] = useState([]);
+  const [activeBatchItemId, setActiveBatchItemId] = useState(null);
 
   const translate = useCallback(
     (key, options) => (typeof t === 'function' ? t(key, options) : i18n.t(key, options)),
     [t],
+  );
+
+  const commitBatchItems = useCallback((nextItems) => {
+    batchItemsRef.current = nextItems;
+    setBatchItems(nextItems);
+  }, []);
+
+  const patchBatchItem = useCallback((id, patch) => {
+    const next = batchItemsRef.current.map((item) =>
+      String(item.id) === String(id) ? { ...item, ...patch } : item,
+    );
+    batchItemsRef.current = next;
+    setBatchItems(next);
+    return next;
+  }, []);
+
+  const resolvePendingFallback = useCallback(() => {
+    const pending = pendingScanRef.current || {
+      date: '',
+      dateSource: undefined,
+      fromForm: false,
+    };
+    const resolvedFallback = resolveScanFallbackDate({
+      selectedDay:
+        pending.dateSource === 'selected'
+          ? pending.date || selectedDay
+          : pending.dateSource === 'today'
+            ? null
+            : pending.date || selectedDay,
+      today: pending.dateSource === 'today' ? pending.date || today : today,
+    });
+    const fallbackDate =
+      pending.date && isValidISODate(pending.date)
+        ? pending.date
+        : resolvedFallback.date;
+    const fallbackSource =
+      pending.dateSource === 'selected' || pending.dateSource === 'today'
+        ? pending.dateSource
+        : resolvedFallback.source;
+    return { pending, fallbackDate, fallbackSource };
+  }, [selectedDay, today]);
+
+  const maybeToastBatchDateFallback = useCallback(() => {
+    const stillBusy = batchItemsRef.current.some(
+      (item) => item.status === 'queued' || item.status === 'scanning',
+    );
+    if (stillBusy) return;
+    const missingCount = batchMissingDateCountRef.current;
+    if (missingCount <= 0) return;
+    batchMissingDateCountRef.current = 0;
+    const notice = buildDateFallbackNotice({
+      missingCount,
+      date: batchFallbackRef.current.date,
+      source: batchFallbackRef.current.source,
+      t: translate,
+    });
+    if (notice) onToast?.(notice);
+  }, [onToast, translate]);
+
+  const stopBatchPool = useCallback(() => {
+    batchPoolRef.current?.stop?.();
+    batchPoolRef.current = null;
+  }, []);
+
+  const clearBatch = useCallback(() => {
+    batchGenerationRef.current += 1;
+    stopBatchPool();
+    revokeBatchThumbnails(batchItemsRef.current);
+    batchItemsRef.current = [];
+    batchMissingDateCountRef.current = 0;
+    appendToBatchRef.current = false;
+    pendingBatchRouteRef.current = null;
+    setBatchItems([]);
+    setActiveBatchItemId(null);
+  }, [stopBatchPool]);
+
+  const clearScan = useCallback(() => {
+    setScanDraft(null);
+    setScanState({ status: 'idle', message: '', draft: null, token: 0 });
+    clearBatch();
+  }, [clearBatch]);
+
+  useEffect(
+    () => () => {
+      batchGenerationRef.current += 1;
+      stopBatchPool();
+      revokeBatchThumbnails(batchItemsRef.current);
+    },
+    [stopBatchPool],
   );
 
   const runParse = useCallback(
@@ -534,25 +656,209 @@ export function useReceiptScan({
     ],
   );
 
+  const ensureBatchPool = useCallback(() => {
+    if (batchPoolRef.current && !batchPoolRef.current.isStopped()) {
+      return batchPoolRef.current;
+    }
+    const generation = batchGenerationRef.current;
+    const pool = createBatchWorkerPool({
+      concurrency: BATCH_SCAN_CONCURRENCY,
+      getQueuedItems: () =>
+        batchItemsRef.current.filter((item) => item.status === 'queued'),
+      onItemStart: (id) => {
+        if (generation !== batchGenerationRef.current) return;
+        patchBatchItem(id, { status: 'scanning', error: '' });
+      },
+      workerFn: async (item) => {
+        const { fallbackDate } = batchFallbackRef.current.date
+          ? { fallbackDate: batchFallbackRef.current.date }
+          : resolvePendingFallback();
+        const deps = buildScanDeps({
+          settings,
+          session,
+          homeCurrencyCode,
+          tripCurrency,
+          exchangeRates,
+          defaultAssignee,
+          applyBillingSnapshot,
+          refreshBilling,
+          fallbackDate,
+        });
+        const raw = await parseBatchQueueItem(item, deps);
+        const { results, missingCount } = applyScanDateFallback([raw], {
+          date: fallbackDate,
+        });
+        return { draft: results[0] || raw, missingCount };
+      },
+      onItemSuccess: (id, result) => {
+        if (generation !== batchGenerationRef.current) return;
+        const draft = result?.draft || result;
+        if (result?.missingCount > 0) {
+          batchMissingDateCountRef.current += result.missingCount;
+        }
+        patchBatchItem(id, {
+          status: 'ready',
+          draft,
+          error: '',
+          dateFallbackApplied: Boolean(draft?.aiDateMissing),
+        });
+        maybeToastBatchDateFallback();
+      },
+      onItemError: (id, err) => {
+        if (generation !== batchGenerationRef.current) return;
+        if (err?.billing) applyBillingSnapshot?.(err.billing);
+        if (err?.code === 'quota_exceeded') {
+          void refreshBilling?.().catch(() => {});
+        }
+        const rawMsg = err?.message || String(err || '');
+        notify?.(rawMsg, 'error');
+        const shortMsg = shortScanErrorMessage(rawMsg, translate);
+        onToast?.(shortMsg);
+        patchBatchItem(id, {
+          status: 'error',
+          error: shortMsg,
+        });
+        maybeToastBatchDateFallback();
+      },
+    });
+    batchPoolRef.current = pool;
+    return pool;
+  }, [
+    applyBillingSnapshot,
+    defaultAssignee,
+    exchangeRates,
+    homeCurrencyCode,
+    maybeToastBatchDateFallback,
+    notify,
+    onToast,
+    patchBatchItem,
+    refreshBilling,
+    resolvePendingFallback,
+    session,
+    settings,
+    translate,
+    tripCurrency,
+  ]);
+
+  const kickBatchPool = useCallback(() => {
+    const pool = ensureBatchPool();
+    pool.resetStopNew?.();
+    pool.kick();
+  }, [ensureBatchPool]);
+
+  const enqueueBatchQueue = useCallback(
+    (queue, { append = false } = {}) => {
+      const list = Array.isArray(queue) ? queue : [];
+      if (!list.length) return;
+      const { pending, fallbackDate, fallbackSource } = resolvePendingFallback();
+      if (!append || batchItemsRef.current.length === 0) {
+        batchFallbackRef.current = { date: fallbackDate, source: fallbackSource };
+        batchMissingDateCountRef.current = 0;
+      }
+      const startIndex = batchItemsRef.current.length;
+      const created = list.map((entry, offset) =>
+        createBatchItem({
+          file: entry.file,
+          hash: entry.hash,
+          index: Number.isInteger(entry.index) ? entry.index : startIndex + offset,
+        }),
+      );
+      commitBatchItems([...batchItemsRef.current, ...created]);
+      setScanDraft(null);
+      setScanState({ status: 'idle', message: '', draft: null, token: 0 });
+      onOpenForm?.({
+        date: fallbackDate,
+        dateSource: fallbackSource,
+        fromForm: pending.fromForm,
+      });
+      kickBatchPool();
+    },
+    [commitBatchItems, kickBatchPool, onOpenForm, resolvePendingFallback],
+  );
+
+  const startSinglePhotoFastPath = useCallback(
+    async (queue, { openForm = false } = {}) => {
+      const { pending, fallbackDate, fallbackSource } = resolvePendingFallback();
+      if (openForm) {
+        onOpenForm?.({
+          date: fallbackDate,
+          dateSource: fallbackSource,
+          fromForm: pending.fromForm,
+        });
+        setScanDraft(null);
+        setScanState({
+          status: 'loading',
+          message: translate(SCAN_LOADING_KEY),
+          draft: null,
+          token: Date.now(),
+        });
+      }
+      return runParse(queue);
+    },
+    [onOpenForm, resolvePendingFallback, runParse, translate],
+  );
+
+  const routeResolvedQueue = useCallback(
+    async (queue, { append = false } = {}) => {
+      const list = Array.isArray(queue) ? queue : [];
+      const batchActive = batchItemsRef.current.length > 0;
+      if (
+        shouldEnterBatchMode({
+          queueLength: list.length,
+          batchActive,
+          appendToBatch: append,
+        })
+      ) {
+        enqueueBatchQueue(list, { append: append || batchActive });
+        return { mode: 'batch' };
+      }
+      if (!append && !batchActive && list.length === 1) {
+        await startSinglePhotoFastPath(list, { openForm: true });
+        return { mode: 'single' };
+      }
+      if (!list.length) {
+        if (!batchActive) {
+          setScanState({
+            status: 'idle',
+            message: '',
+            draft: null,
+            token: 0,
+          });
+        }
+        return { mode: 'empty' };
+      }
+      return { mode: 'noop' };
+    },
+    [enqueueBatchQueue, startSinglePhotoFastPath],
+  );
+
   const finishHashReview = useCallback(
     async (decisions) => {
       const queue = resolveParseQueue(pendingParseRef.current, hashConflicts, decisions);
       pendingParseRef.current = [];
       reviewingRef.current = false;
       setHashConflicts([]);
+      const batchRoute = pendingBatchRouteRef.current;
+      pendingBatchRouteRef.current = null;
       if (!queue.length) {
-        setScanState({
-          status: 'idle',
-          message: '',
-          draft: null,
-          token: Date.now(),
-        });
+        if (!batchRoute && batchItemsRef.current.length === 0) {
+          setScanState({
+            status: 'idle',
+            message: '',
+            draft: null,
+            token: Date.now(),
+          });
+        }
         if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+      if (batchRoute) {
+        await routeResolvedQueue(queue, batchRoute);
         return;
       }
       await runParse(queue);
     },
-    [hashConflicts, runParse],
+    [hashConflicts, routeResolvedQueue, runParse],
   );
 
   const confirmHashConflicts = useCallback(
@@ -604,6 +910,7 @@ export function useReceiptScan({
         dateSource: effectiveSource,
         fromForm: Boolean(fromForm),
       };
+      appendToBatchRef.current = false;
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
         fileInputRef.current.click();
@@ -627,38 +934,73 @@ export function useReceiptScan({
       const files = Array.from(e?.target?.files || []);
       if (fileInputRef.current) fileInputRef.current.value = '';
       if (!files.length || reviewingRef.current) {
+        appendToBatchRef.current = false;
         return;
       }
-      const file = files[0];
-      const pending = pendingScanRef.current || {
-        date: '',
-        dateSource: 'today',
-        fromForm: false,
-      };
-      const resolved = resolveScanFallbackDate({
-        selectedDay:
-          pending.dateSource === 'selected' ? pending.date || selectedDay : null,
-        today: pending.date || today,
-      });
-      const targetDate =
-        pending.date && isValidISODate(pending.date) ? pending.date : resolved.date;
-      const targetSource =
-        pending.dateSource === 'selected' || pending.dateSource === 'today'
-          ? pending.dateSource
-          : resolved.source;
-      onOpenForm?.({
-        date: targetDate,
-        dateSource: targetSource,
-        fromForm: pending.fromForm,
-      });
-      setScanDraft(null);
-      setScanState({
-        status: 'loading',
-        message: translate(SCAN_LOADING_KEY),
-        draft: null,
-        token: Date.now(),
-      });
+      const appendToBatch =
+        Boolean(appendToBatchRef.current) || batchItemsRef.current.length > 0;
+      appendToBatchRef.current = false;
 
+      if (files.length === 1 && !appendToBatch) {
+        const pending = pendingScanRef.current || {
+          date: '',
+          dateSource: 'today',
+          fromForm: false,
+        };
+        const resolved = resolveScanFallbackDate({
+          selectedDay:
+            pending.dateSource === 'selected' ? pending.date || selectedDay : null,
+          today: pending.date || today,
+        });
+        const targetDate =
+          pending.date && isValidISODate(pending.date) ? pending.date : resolved.date;
+        const targetSource =
+          pending.dateSource === 'selected' || pending.dateSource === 'today'
+            ? pending.dateSource
+            : resolved.source;
+        onOpenForm?.({
+          date: targetDate,
+          dateSource: targetSource,
+          fromForm: pending.fromForm,
+        });
+        setScanDraft(null);
+        setScanState({
+          status: 'loading',
+          message: translate(SCAN_LOADING_KEY),
+          draft: null,
+          token: Date.now(),
+        });
+
+        try {
+          const { toParse, conflicts: found } = await gateFilesBySourceHash(
+            files,
+            expensesRef.current || [],
+          );
+          if (found.length > 0) {
+            pendingParseRef.current = toParse;
+            pendingBatchRouteRef.current = null;
+            reviewingRef.current = true;
+            setHashConflicts(found);
+            return;
+          }
+          return await runParse(toParse);
+        } catch (err) {
+          reviewingRef.current = false;
+          const rawMsg = err?.message || String(err);
+          notify?.(rawMsg, 'error');
+          const shortMsg = shortScanErrorMessage(rawMsg, translate);
+          onToast?.(shortMsg);
+          setScanState({
+            status: 'error',
+            message: shortMsg,
+            draft: null,
+            token: Date.now(),
+          });
+        }
+        return;
+      }
+
+      pendingBatchRouteRef.current = { append: appendToBatch };
       try {
         const { toParse, conflicts: found } = await gateFilesBySourceHash(
           files,
@@ -670,23 +1012,109 @@ export function useReceiptScan({
           setHashConflicts(found);
           return;
         }
-        return await runParse(toParse);
+        pendingBatchRouteRef.current = null;
+        return await routeResolvedQueue(toParse, { append: appendToBatch });
       } catch (err) {
         reviewingRef.current = false;
+        pendingBatchRouteRef.current = null;
         const rawMsg = err?.message || String(err);
         notify?.(rawMsg, 'error');
         const shortMsg = shortScanErrorMessage(rawMsg, translate);
         onToast?.(shortMsg);
-        setScanState({
-          status: 'error',
-          message: shortMsg,
-          draft: null,
-          token: Date.now(),
-        });
+        if (batchItemsRef.current.length === 0) {
+          setScanState({
+            status: 'error',
+            message: shortMsg,
+            draft: null,
+            token: Date.now(),
+          });
+        }
       }
     },
-    [onOpenForm, runParse, notify, onToast, translate, selectedDay, today],
+    [
+      onOpenForm,
+      routeResolvedQueue,
+      runParse,
+      notify,
+      onToast,
+      translate,
+      selectedDay,
+      today,
+    ],
   );
+
+  const selectBatchItem = useCallback((id) => {
+    setActiveBatchItemId(id == null || id === '' ? null : id);
+  }, []);
+
+  const updateBatchItemFormData = useCallback(
+    (id, formData) => {
+      patchBatchItem(id, {
+        formData: formData && typeof formData === 'object' ? { ...formData } : null,
+        edited: true,
+        status: 'ready',
+      });
+      setActiveBatchItemId(null);
+    },
+    [patchBatchItem],
+  );
+
+  const markBatchItemSaved = useCallback(
+    (id, savedExpenseId) => {
+      patchBatchItem(id, {
+        status: 'saved',
+        savedExpenseId: savedExpenseId ?? null,
+      });
+      setActiveBatchItemId((current) =>
+        current != null && String(current) === String(id) ? null : current,
+      );
+    },
+    [patchBatchItem],
+  );
+
+  const retryBatchItem = useCallback(
+    (id) => {
+      const target = batchItemsRef.current.find((item) => String(item.id) === String(id));
+      if (!target || target.status !== 'error') return;
+      patchBatchItem(id, { status: 'queued', error: '' });
+      kickBatchPool();
+    },
+    [kickBatchPool, patchBatchItem],
+  );
+
+  const removeBatchItem = useCallback(
+    (id) => {
+      const target = batchItemsRef.current.find((item) => String(item.id) === String(id));
+      if (!target) return;
+      revokeBatchItemThumbnail(target);
+      const next = batchItemsRef.current.filter((item) => String(item.id) !== String(id));
+      commitBatchItems(next);
+      setActiveBatchItemId((current) =>
+        current != null && String(current) === String(id) ? null : current,
+      );
+    },
+    [commitBatchItems],
+  );
+
+  const requestAddMoreToBatch = useCallback(() => {
+    if (reviewingRef.current || hashConflicts.length > 0) {
+      return false;
+    }
+    const block = checkScanBlocked(planView, { stripeUiEnabled: STRIPE_UI_ENABLED, t });
+    if (block.blocked) {
+      notify?.(block.message, block.level);
+      onToast?.(block.message);
+      return false;
+    }
+    appendToBatchRef.current = true;
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
+    return true;
+  }, [hashConflicts.length, notify, onToast, planView, t]);
+
+  const isBatchActive = batchItems.length > 0;
 
   return {
     fileInputRef,
@@ -698,5 +1126,15 @@ export function useReceiptScan({
     confirmHashConflicts,
     closeHashConflicts,
     clearScan,
+    batchItems,
+    isBatchActive,
+    activeBatchItemId,
+    selectBatchItem,
+    updateBatchItemFormData,
+    markBatchItemSaved,
+    retryBatchItem,
+    removeBatchItem,
+    requestAddMoreToBatch,
+    clearBatch,
   };
 }
