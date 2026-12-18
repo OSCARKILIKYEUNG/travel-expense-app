@@ -198,7 +198,7 @@ export default function NotebookShell() {
   );
 
   const handleSaveExpense = useCallback(
-    (data, { scanBase } = {}) => {
+    (data, { scanBase, keepBatch = false } = {}) => {
       const existing =
         data?.id != null && data.id !== ''
           ? (expenses || []).find((x) => String(x.id) === String(data.id)) || null
@@ -218,7 +218,9 @@ export default function NotebookShell() {
 
       const isScanned = Boolean(!isEdit && (effectiveScanBase || data?.scanned));
       const routed = routeScannedSave(record, expenses, { isEdit, isScanned });
-      scanner.clearScan();
+      if (!keepBatch) {
+        scanner.clearScan();
+      }
 
       if (routed.action === 'update' && existing) {
         updateExpense(record);

@@ -46,6 +46,7 @@ import Home from '../proto/ref/Home';
 import DayView from '../proto/ref/DayView';
 import Ledger from '../proto/ref/Ledger';
 import AddForm from '../proto/ref/AddForm';
+import BatchScanPanel from '../proto/ref/BatchScanPanel';
 import ChartsView from '../proto/ref/ChartsView';
 import SettingsView, { buildMockTrip, validateNewTrip } from './SettingsView';
 
@@ -80,6 +81,10 @@ import {
   routeScannedSave,
   scanResultToFormFields,
 } from './useReceiptScan';
+import {
+  buildBatchSavePayload,
+  getSaveableBatchItems,
+} from './batchScanQueue';
 
 /** Toast state for showToast: `tone` is default | info | error; `action` is an optional extra button. */
 export function buildToastState(message, undo = null, options = {}) {
@@ -307,6 +312,7 @@ export default function NotebookApp({
 
   const [dupConflicts, setDupConflicts] = useState([]);
   const [pendingDupTargetHash, setPendingDupTargetHash] = useState('');
+  const saveAllBatchLockRef = useRef(false);
 
   // Fixture scanner state for ?proto=notebook (when no external scanner prop is supplied)
   const fixtureTimerRef = useRef(null);
@@ -995,7 +1001,11 @@ export default function NotebookApp({
   const activeScanDraft = scanner ? scanner.scanDraft : fixtureScanDraft;
 
   const saveExpense = useCallback(
-    (data) => {
+    (data, options = {}) => {
+      const keepBatch = Boolean(options?.keepBatch);
+      const navigateAfter = options?.navigateAfter !== false;
+      const silent = Boolean(options?.silent);
+      const scanBase = options?.scanBase !== undefined ? options.scanBase : activeScanDraft;
       const tripId = trip.id;
       const isEdit = Boolean(data.id);
       const previousRecord = isEdit
@@ -1012,11 +1022,11 @@ export default function NotebookApp({
       let savedId;
 
       if (onSaveExpense) {
-        const res = onSaveExpense(data, { scanBase: activeScanDraft });
+        const res = onSaveExpense(data, { scanBase, keepBatch });
         if (res?.action === 'conflict' && Array.isArray(res.conflicts) && res.conflicts.length > 0) {
           setDupConflicts(res.conflicts);
           setPendingDupTargetHash(targetHash);
-          return;
+          return { action: 'conflict', conflicts: res.conflicts, savedId: null };
         }
         savedRecord = res?.savedRecord || {
           ...(previousRecord || {}),
@@ -1030,11 +1040,11 @@ export default function NotebookApp({
         const nextLastPayment =
           data.payment === 'cash' || data.payment === 'card' ? data.payment : undefined;
 
-        if (!isEdit && (activeScanDraft || data.scanned)) {
+        if (!isEdit && (scanBase || data.scanned)) {
           const storeRate = refRateToForeignPerHome(effectiveRate) || 1 / 0.0526;
           const { record, refRecord } = preparePersistedExpense(data, {
             existing: null,
-            scanBase: activeScanDraft,
+            scanBase,
             tripCurrency: trip.tripCurrency || 'JPY',
             exchangeRates: effectiveExchangeRates || { [trip.tripCurrency || 'JPY']: storeRate },
           });
@@ -1045,11 +1055,13 @@ export default function NotebookApp({
             isEdit: false,
             isScanned: true,
           });
-          clearActiveScan();
+          if (!keepBatch) {
+            clearActiveScan();
+          }
           if (routed.action === 'conflict' && routed.conflicts.length > 0) {
             setDupConflicts(routed.conflicts);
             setPendingDupTargetHash(targetHash);
-            return;
+            return { action: 'conflict', conflicts: routed.conflicts, savedId: null };
           }
           savedRecord = refRecord;
           persistedRecord = isLegacyMockSeed ? record : refRecord;
@@ -1120,10 +1132,14 @@ export default function NotebookApp({
         }
       }
 
-      clearActiveScan();
-      go(targetHash, true);
-      setHighlightId(savedId);
-      setStickerId(resolveStickerIdAfterSave({ isEdit, savedId }));
+      if (!keepBatch) {
+        clearActiveScan();
+      }
+      if (navigateAfter) {
+        go(targetHash, true);
+        setHighlightId(savedId);
+        setStickerId(resolveStickerIdAfterSave({ isEdit, savedId }));
+      }
 
       const undoOp = buildSaveUndo({
         isEdit,
@@ -1134,11 +1150,14 @@ export default function NotebookApp({
         savedRecord,
       });
 
-      showToast(saveToastMessage({ kind: isEdit ? 'edit' : 'add', expense: savedRecord }), {
-        ...undoOp,
-        tripId,
-        highlightId: isEdit ? savedId : null,
-      });
+      if (!silent) {
+        showToast(saveToastMessage({ kind: isEdit ? 'edit' : 'add', expense: savedRecord }), {
+          ...undoOp,
+          tripId,
+          highlightId: isEdit ? savedId : null,
+        });
+      }
+      return { action: isEdit ? 'update' : 'add', savedId, savedRecord, conflicts: [] };
     },
     [
       trip.id,
@@ -1157,11 +1176,84 @@ export default function NotebookApp({
     ],
   );
 
+  const handleSaveAllBatch = useCallback(() => {
+    if (saveAllBatchLockRef.current || !scanner?.isBatchActive) return;
+    saveAllBatchLockRef.current = true;
+    try {
+      const people = trip.settings?.people || ['共同'];
+      const defaultDate =
+        route.date || (route.scan ? selectedDay || today : defaultExpenseDate(trip, today));
+      const saveable = getSaveableBatchItems(scanner.batchItems);
+      const savedIds = new Set();
+      let savedCount = 0;
+      let openedDupDialog = false;
+      const defaultAssignee =
+        propDefaultAssignee || (people.includes('共同') ? '共同' : people[0] || '共同');
+      for (const item of saveable) {
+        const payload = buildBatchSavePayload(item, {
+          defaultDate,
+          payerDefault: defaultPayer(people),
+          paymentDefault: defaultPayment(trip),
+          defaultAssignee,
+        });
+        const res = saveExpense(payload, {
+          scanBase: item.draft,
+          keepBatch: true,
+          navigateAfter: false,
+          silent: true,
+        });
+        if (res?.action === 'conflict') {
+          openedDupDialog = true;
+          break;
+        }
+        if (res?.savedId) {
+          scanner.markBatchItemSaved(item.id, res.savedId);
+          savedIds.add(item.id);
+          savedCount += 1;
+        }
+      }
+      if (savedCount > 0) {
+        showToast(t('notebook.batchScan.savedCount', { count: savedCount }));
+      }
+      const remaining = (scanner.batchItems || []).filter(
+        (item) => !savedIds.has(item.id) && item.status !== 'saved',
+      );
+      const unfinished = remaining.some(
+        (item) =>
+          item.status === 'queued' ||
+          item.status === 'scanning' ||
+          item.status === 'error' ||
+          (item.status === 'ready' && !item.savedExpenseId),
+      );
+      if (!unfinished && !openedDupDialog) {
+        clearActiveScan();
+        go('ledger', true);
+      }
+    } finally {
+      saveAllBatchLockRef.current = false;
+    }
+  }, [
+    scanner,
+    trip,
+    route.date,
+    route.scan,
+    selectedDay,
+    today,
+    propDefaultAssignee,
+    saveExpense,
+    showToast,
+    t,
+    clearActiveScan,
+  ]);
+
   const finalizeDuplicateDialog = useCallback(
     (decisions) => {
       const currentConflicts = dupConflicts;
       setDupConflicts([]);
-      clearActiveScan();
+      const batchStillOpen = Boolean(scanner?.isBatchActive);
+      if (!batchStillOpen) {
+        clearActiveScan();
+      }
       if (onResolveDuplicateConflicts) {
         onResolveDuplicateConflicts(currentConflicts, decisions);
       } else {
@@ -1177,7 +1269,7 @@ export default function NotebookApp({
       }
       const nextHash = pendingDupTargetHash || 'ledger';
       setPendingDupTargetHash('');
-      if (parseRoute(currentWindowHash(initialHash)).screen === 'add') {
+      if (!batchStillOpen && parseRoute(currentWindowHash(initialHash)).screen === 'add') {
         go(nextHash, true);
       }
     },
@@ -1189,6 +1281,7 @@ export default function NotebookApp({
       isLegacyMockSeed,
       pendingDupTargetHash,
       initialHash,
+      scanner?.isBatchActive,
     ],
   );
 
@@ -1258,38 +1351,117 @@ export default function NotebookApp({
       route.date ||
       (route.scan ? selectedDay || today : defaultExpenseDate(trip, today));
     const people = trip.settings?.people || ['共同'];
-    body = (
-      <AddForm
-        key={`${trip.id}-${currentWindowHash(initialHash)}`}
-        initial={initial}
-        defaultDate={effectiveDefaultDate}
-        startScan={route.scan}
-        people={people}
-        rate={effectiveRate}
-        accountingCurrency={trip.accountingCurrency || 'HKD'}
-        payerDefault={defaultPayer(people)}
-        paymentDefault={defaultPayment(trip)}
-        onRequestScan={(opts) =>
-          handleRequestScan({
-            date: opts?.date || effectiveDefaultDate,
-            dateSource: opts?.dateSource || (opts?.auto ? route.dateSource : undefined),
-            fromForm: true,
-            auto: Boolean(opts?.auto),
-          })
-        }
-        scanState={activeScanState}
-        scanDraft={activeScanDraft}
-        onCancel={() => {
-          clearActiveScan();
-          if (typeof window !== 'undefined' && window.history.state?.refPushed) {
-            window.history.back();
-          } else {
-            go(returnTo, true);
+    const leaveAdd = () => {
+      clearActiveScan();
+      if (typeof window !== 'undefined' && window.history.state?.refPushed) {
+        window.history.back();
+      } else {
+        go(returnTo, true);
+      }
+    };
+    const activeBatchItem =
+      scanner?.isBatchActive && scanner.activeBatchItemId
+        ? (scanner.batchItems || []).find(
+            (item) => String(item.id) === String(scanner.activeBatchItemId),
+          ) || null
+        : null;
+    if (scanner?.isBatchActive && activeBatchItem && (activeBatchItem.status === 'ready' || activeBatchItem.formData)) {
+      const batchIndex =
+        (scanner.batchItems || []).findIndex((item) => String(item.id) === String(activeBatchItem.id)) + 1;
+      body = (
+        <AddForm
+          key={`batch-edit-${activeBatchItem.id}`}
+          initial={null}
+          defaultDate={effectiveDefaultDate}
+          startScan={false}
+          people={people}
+          rate={effectiveRate}
+          accountingCurrency={trip.accountingCurrency || 'HKD'}
+          payerDefault={defaultPayer(people)}
+          paymentDefault={defaultPayment(trip)}
+          scanState={{
+            status: 'ready',
+            message: '',
+            draft: activeBatchItem.draft,
+            token: activeBatchItem.id,
+          }}
+          scanDraft={activeBatchItem.draft}
+          batchInitialForm={
+            activeBatchItem.formData
+              ? {
+                  ...activeBatchItem.formData,
+                  id: undefined,
+                  originalAmount:
+                    activeBatchItem.formData.originalAmount ?? activeBatchItem.formData.amount,
+                }
+              : null
           }
-        }}
-        onSave={saveExpense}
-      />
-    );
+          batchContext={{
+            index: batchIndex > 0 ? batchIndex : 1,
+            total: (scanner.batchItems || []).length,
+            fileName: activeBatchItem.fileName,
+            onStageAndBack: (data) => scanner.updateBatchItemFormData(activeBatchItem.id, data),
+            onBackToBatch: () => scanner.selectBatchItem(null),
+          }}
+          onCancel={() => scanner.selectBatchItem(null)}
+          onSave={(data) => {
+            const res = saveExpense(data, {
+              scanBase: activeBatchItem.draft,
+              keepBatch: true,
+              navigateAfter: false,
+              silent: true,
+            });
+            if (res?.action === 'conflict') return;
+            if (res?.savedId) {
+              scanner.markBatchItemSaved(activeBatchItem.id, res.savedId);
+              showToast(t('notebook.batchScan.savedOne'));
+              scanner.selectBatchItem(null);
+            }
+          }}
+        />
+      );
+    } else if (scanner?.isBatchActive) {
+      body = (
+        <BatchScanPanel
+          items={scanner.batchItems}
+          rate={effectiveRate}
+          accountingCurrency={trip.accountingCurrency || 'HKD'}
+          people={people}
+          onInspect={scanner.selectBatchItem}
+          onRetry={scanner.retryBatchItem}
+          onRemove={scanner.removeBatchItem}
+          onAddMore={scanner.requestAddMoreToBatch}
+          onSaveAll={handleSaveAllBatch}
+          onCancel={leaveAdd}
+        />
+      );
+    } else {
+      body = (
+        <AddForm
+          key={`${trip.id}-${currentWindowHash(initialHash)}`}
+          initial={initial}
+          defaultDate={effectiveDefaultDate}
+          startScan={route.scan}
+          people={people}
+          rate={effectiveRate}
+          accountingCurrency={trip.accountingCurrency || 'HKD'}
+          payerDefault={defaultPayer(people)}
+          paymentDefault={defaultPayment(trip)}
+          onRequestScan={(opts) =>
+            handleRequestScan({
+              date: opts?.date || effectiveDefaultDate,
+              dateSource: opts?.dateSource || (opts?.auto ? route.dateSource : undefined),
+              fromForm: true,
+              auto: Boolean(opts?.auto),
+            })
+          }
+          scanState={activeScanState}
+          scanDraft={activeScanDraft}
+          onCancel={leaveAdd}
+          onSave={saveExpense}
+        />
+      );
+    }
   } else if (route.screen === 'ledger') {
     body = (
       <Ledger
@@ -1405,6 +1577,7 @@ export default function NotebookApp({
           ref={scanner.fileInputRef}
           type="file"
           accept="image/*"
+          multiple
           data-testid="notebook-scan-input"
           onChange={scanner.handleFileChange}
           className="hidden"

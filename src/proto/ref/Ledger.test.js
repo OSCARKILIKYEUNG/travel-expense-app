@@ -396,7 +396,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     );
     const formZh = screen.getByTestId('expense-form');
     expect(formZh.textContent).toContain('付款人');
-    expect(formZh.textContent).toContain('拍照或選擇照片，金額與店舖會自動填入');
+    expect(formZh.textContent).toContain('一次可選取多張收據相片，自動辨識並填入明細');
     expect(formZh.textContent).toContain('設為無日期');
     expect(formZh.textContent).not.toContain('邊個俾錢');
     expect(formZh.textContent).not.toContain('影相或揀相');
@@ -442,7 +442,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     expect(scanStatus.className).not.toContain('whitespace-nowrap');
     expect(scanStatus.className).toContain('break-words');
     expect(formEn.textContent).toContain('Paid by');
-    expect(formEn.textContent).toContain('Take or choose a photo — amount and shop fill in automatically');
+    expect(formEn.textContent).toContain('Select one or multiple receipt photos to auto-fill items');
     expect(formEn.textContent).toContain('Set as no date');
     expect(formEn.textContent).toContain('Oct 22 Thu');
     expect(formEn.textContent).toContain('Food & drink');
