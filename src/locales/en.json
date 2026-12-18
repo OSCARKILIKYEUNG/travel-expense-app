@@ -853,7 +853,7 @@
       "placeLabel": "Location",
       "placePlaceholder": "City or area…",
       "categoryLabel": "Category",
-      "assignToLabel": "Assign to",
+      "assignToLabel": "Spending for",
       "advancedToggle": "Advanced",
       "taxSectionTitle": "Tax / discount (optional)",
       "subtotalLabel": "Item subtotal (tax included)",
@@ -979,7 +979,8 @@
       "manual": "Manual",
       "moreActionsAria": "More actions",
       "confirmDeleteTitle": "Delete this expense?",
-      "excludeFromSplit": "Not split"
+      "excludeFromSplit": "Not split",
+      "spendAssignLabel": "Spending for"
     },
     "dayView": {
       "noTitle": "No title yet",

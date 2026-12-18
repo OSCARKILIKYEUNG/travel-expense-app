@@ -17,6 +17,7 @@ import {
 } from './refCharts';
 import { ledgerTotalSummary } from './refLedgerTotal.js';
 import { parseRoute } from './refLogic';
+import { personOwed } from './refShares';
 
 const trip = createRefTrip(); // 2026-10-18 .. 2026-10-27, budget 15000
 
@@ -278,6 +279,89 @@ describe('assigneeSplit', () => {
         { person: '阿明', share: 0 },
       ],
     });
+  });
+
+  it('follows 羅讀客 receipt line assignees rather than the 共付 payer', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const expense = {
+      id: 'doutor',
+      store: '羅讀客',
+      currency: 'JPY',
+      originalAmount: 2110,
+      hkdAmount: 105.5,
+      payer: '共付',
+      assignedTo: '共同',
+      items: [
+        { price: 1120, assignedTo: 'OSCAR' },
+        { price: 400, assignedTo: 'BARBIE' },
+        { price: 590, assignedTo: '共同' },
+      ],
+    };
+    const res = assigneeSplit([expense], people);
+    const byPerson = Object.fromEntries(res.rows.map((row) => [row.person, row]));
+    expect(byPerson['共同'].total).toBeCloseTo(29.5);
+    expect(byPerson.OSCAR.total).toBeCloseTo(56);
+    expect(byPerson.BARBIE.total).toBeCloseTo(20);
+    expect(byPerson['共同'].count).toBe(1);
+    expect(byPerson.OSCAR.count).toBe(1);
+    expect(byPerson.BARBIE.count).toBe(1);
+    expect(res.shares.find((row) => row.person === 'OSCAR').share).toBeCloseTo(70.75);
+    expect(res.shares.find((row) => row.person === 'BARBIE').share).toBeCloseTo(34.75);
+  });
+
+  it('counts excludeFromSplit expenses in shares and matches summed personOwed', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const expenses = [
+      {
+        id: 'meal',
+        hkdAmount: 90,
+        payer: 'OSCAR',
+        assignedTo: '共同',
+      },
+      {
+        id: 'gift',
+        hkdAmount: 40,
+        payer: 'BARBIE',
+        assignedTo: 'OSCAR',
+        excludeFromSplit: true,
+      },
+    ];
+    const res = assigneeSplit(expenses, people);
+    const owedSum = { OSCAR: 0, BARBIE: 0 };
+    for (const expense of expenses) {
+      const owed = personOwed(expense, people);
+      owedSum.OSCAR += owed.OSCAR;
+      owedSum.BARBIE += owed.BARBIE;
+    }
+    expect(res.shares).toEqual([
+      { person: 'OSCAR', share: owedSum.OSCAR },
+      { person: 'BARBIE', share: owedSum.BARBIE },
+    ]);
+    expect(res.shares.find((row) => row.person === 'OSCAR').share).toBeCloseTo(85);
+    const settled = settleUp(expenses, people);
+    expect(settled.rows.find((row) => row.person === 'OSCAR').owed).toBeCloseTo(45);
+  });
+
+  it('does not change assigneeSplit when only payer changes', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const base = {
+      id: 'doutor',
+      store: '羅讀客',
+      currency: 'JPY',
+      originalAmount: 2110,
+      hkdAmount: 105.5,
+      assignedTo: '共同',
+      items: [
+        { price: 1120, assignedTo: 'OSCAR' },
+        { price: 400, assignedTo: 'BARBIE' },
+        { price: 590, assignedTo: '共同' },
+      ],
+    };
+    const barbie = assigneeSplit([{ ...base, payer: 'BARBIE' }], people);
+    const oscar = assigneeSplit([{ ...base, payer: 'OSCAR' }], people);
+    const joint = assigneeSplit([{ ...base, payer: '共付' }], people);
+    expect(oscar).toEqual(barbie);
+    expect(joint).toEqual(barbie);
   });
 });
 

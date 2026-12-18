@@ -15,7 +15,8 @@ import { SavedAdjustments } from './PaidAmountFormula';
 import { useSavedReceiptItems } from './ReceiptItemsDisclosure';
 import { isKnownScan, readSourceCurrency } from './receiptItemsDisplay';
 import { fmtHKD, fmtJPY } from './refLogic';
-import { isJointPayer } from './refShares';
+import { billSplitByItems, isJointPayer } from './refShares';
+import SpendAssignControl from './SpendAssignControl';
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -96,6 +97,8 @@ export default function ExpenseCard({
   onStickerPlayed,
   onEdit,
   onDelete,
+  onAssignExpense,
+  people,
 }) {
   const { t } = useTranslation();
   const receiptItems = useSavedReceiptItems({
@@ -361,6 +364,21 @@ export default function ExpenseCard({
             />
             <SavedAdjustments taxRefund={expense?.taxRefund} discount={expense?.discount} />
           </div>
+          {typeof onAssignExpense === 'function' && (
+            <div
+              className="mt-1.5 -mb-1 border-t border-dashed border-ink-soft/25 pt-1.5"
+              data-testid="expense-spend-assign-row"
+            >
+              <SpendAssignControl
+                people={people}
+                selected={expense?.assignedTo}
+                mixed={billSplitByItems(expense)}
+                compact
+                testIdPrefix="expense-spend-assign"
+                onSelect={(person) => onAssignExpense(expense, person)}
+              />
+            </div>
+          )}
         </div>
       </article>
 

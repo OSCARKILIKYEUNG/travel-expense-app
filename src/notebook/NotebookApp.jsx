@@ -28,6 +28,7 @@ import {
   tripMonth,
 } from '../proto/ref/refRules';
 import { ledgerHash } from '../proto/ref/refCharts';
+import { assignWholeBill } from '../proto/ref/refShares';
 import { applyDuplicateDecisions } from '../utils/duplicateDecisions';
 import { normalizeDate } from '../utils/duplicates';
 import JournalPage from '../journal/JournalPage';
@@ -214,6 +215,7 @@ export default function NotebookApp({
   onUpdateSettlement,
   onRemoveSettlement,
   onSetExcludeFromSplit,
+  onAssignExpense,
   onSaveRate,
   uiLanguage,
   onChangeUiLanguage,
@@ -598,6 +600,21 @@ export default function NotebookApp({
       () => applyExcludeFlag(expenseId, !flag),
     );
   }, [applyExcludeFlag, showToast, t]);
+
+  const assignExpense = useCallback((expense, nextAssignee) => {
+    if (onAssignExpense) {
+      onAssignExpense(expense, nextAssignee);
+      return;
+    }
+    const expenseId = expense?.id;
+    if (expenseId == null || expenseId === '') return;
+    updateActiveMockTrip((current) => ({
+      ...current,
+      expenses: (Array.isArray(current?.expenses) ? current.expenses : []).map((row) => (
+        String(row?.id) === String(expenseId) ? assignWholeBill(row, nextAssignee) : row
+      )),
+    }));
+  }, [onAssignExpense, updateActiveMockTrip]);
 
   const toastPaused = toastHover || toastFocus;
   const prevScreenRef = useRef(route.screen);
@@ -1341,6 +1358,7 @@ export default function NotebookApp({
         onAdd={(date) => openAdd({ date })}
         onEditExpense={(e) => openAdd({ id: e.id })}
         onDeleteExpense={deleteExpense}
+        onAssignExpense={assignExpense}
       />
     );
   } else if (route.screen === 'add') {
@@ -1482,6 +1500,7 @@ export default function NotebookApp({
         onAdd={() => openAdd({ date: defaultExpenseDate(trip, today) })}
         onEdit={(e) => openAdd({ id: e.id })}
         onDelete={deleteExpense}
+        onAssignExpense={assignExpense}
         onOpenDay={(iso) => openDay(iso, 'expenses')}
       />
     );
