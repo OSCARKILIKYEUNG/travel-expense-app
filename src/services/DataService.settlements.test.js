@@ -160,6 +160,63 @@ describe('DataService settlements CRUD', () => {
   });
 });
 
+describe('DataService settlement expenseId', () => {
+  it('addSettlement keeps optional expenseId and omits it when absent', () => {
+    seedTrips(undefined);
+    const linked = DataService.addSettlement(TRIP_A, {
+      from: '阿明',
+      to: 'Oscar',
+      amount: 12,
+      currency: 'HKD',
+      hkdAmount: 12,
+      rate: 1,
+      date: '2026-10-30',
+      note: '已付清：店（10/21）',
+      expenseId: ' exp-9 ',
+    });
+    expect(linked.expenseId).toBe('exp-9');
+    expect(DataService.loadTripsData().trips.find((t) => t.id === TRIP_A).settlements[0].expenseId).toBe('exp-9');
+
+    const plain = DataService.addSettlement(TRIP_A, {
+      from: '阿明',
+      to: 'Oscar',
+      amount: 1,
+      currency: 'HKD',
+      hkdAmount: 1,
+      rate: 1,
+      date: '2026-10-30',
+    });
+    expect(plain).not.toHaveProperty('expenseId');
+  });
+
+  it('updateSettlement can set and clear expenseId without dropping it on unrelated patches', () => {
+    seedTrips([
+      {
+        id: 'stl-1',
+        tripId: TRIP_A,
+        from: '阿明',
+        to: 'Oscar',
+        amount: 100,
+        currency: 'HKD',
+        hkdAmount: 100,
+        rate: 1,
+        date: '2026-10-29',
+        note: '',
+        createdAt: '2026-10-29T00:00:00.000Z',
+        updatedAt: '2026-10-29T00:00:00.000Z',
+      },
+    ]);
+    const linked = DataService.updateSettlement(TRIP_A, 'stl-1', { expenseId: ' e1 ' });
+    expect(linked.expenseId).toBe('e1');
+    const noted = DataService.updateSettlement(TRIP_A, 'stl-1', { note: 'more' });
+    expect(noted.expenseId).toBe('e1');
+    expect(noted.note).toBe('more');
+    const cleared = DataService.updateSettlement(TRIP_A, 'stl-1', { expenseId: '' });
+    expect(cleared).not.toHaveProperty('expenseId');
+    expect(cleared.note).toBe('more');
+  });
+});
+
 describe('DataService person rename / delete maps settlements', () => {
   it('syncPersonNameInAllTrips renames settlement from/to across trips', () => {
     seedTrips([
@@ -174,6 +231,7 @@ describe('DataService person rename / delete maps settlements', () => {
         rate: 1,
         date: '2026-10-21',
         note: '',
+        expenseId: 'exp-keep',
         createdAt: '2026-10-21T00:00:00.000Z',
         updatedAt: '2026-10-21T00:00:00.000Z',
       },
@@ -183,6 +241,7 @@ describe('DataService person rename / delete maps settlements', () => {
     expect(data.trips.find((t) => t.id === TRIP_A).settlements[0]).toMatchObject({
       from: 'Ming',
       to: 'Oscar',
+      expenseId: 'exp-keep',
     });
     expect(data.trips.find((t) => t.id === TRIP_B).settlements[0]).toMatchObject({
       from: 'Ming',
@@ -239,6 +298,7 @@ describe('DataService person rename / delete maps settlements', () => {
       rate: 1,
       date: '2026-10-21',
       note: '',
+      expenseId: 'exp-may',
       createdAt: '2026-10-21T00:00:00.000Z',
       updatedAt: '2026-10-21T00:00:00.000Z',
     });
@@ -249,7 +309,7 @@ describe('DataService person rename / delete maps settlements', () => {
     expect(result.droppedSettlements).toBe(3);
     const trip = DataService.loadTripsData().trips.find((t) => t.id === TRIP_A);
     expect(trip.settlements).toEqual([
-      expect.objectContaining({ id: 'stl-may', from: 'Oscar', to: 'May', hkdAmount: 5 }),
+      expect.objectContaining({ id: 'stl-may', from: 'Oscar', to: 'May', hkdAmount: 5, expenseId: 'exp-may' }),
     ]);
     expect(trip.settings.people).toEqual(['共同', 'Oscar', 'May']);
     expect(DataService.loadTripsData().trips.find((t) => t.id === TRIP_B).settlements).toEqual([]);

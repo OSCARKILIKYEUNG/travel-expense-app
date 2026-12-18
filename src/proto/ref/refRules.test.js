@@ -11,6 +11,8 @@ import {
   defaultExpenseDate,
   defaultPayer,
   defaultPayment,
+  isReservedPersonName,
+  nextExpensePayer,
   defaultTime,
   exportBackupJSON,
   exportTripJSON,
@@ -493,5 +495,49 @@ describe('P4: setTripDates validation & persistence shape', () => {
     expect(nullEnd.ok).toBe(true);
     expect(nullEnd.endDate).toBeNull();
     expect(nullEnd.trip.endDate).toBeNull();
+  });
+});
+
+describe('joint payer person names', () => {
+  const trip = {
+    id: 'joint',
+    settings: { people: ['共同', 'Oscar', '阿明'] },
+    expenses: [
+      { id: 'j', payer: '共付', assignedTo: 'Oscar', items: [{ assignedTo: 'Oscar' }] },
+      { id: 'o', payer: 'Oscar', assignedTo: 'Oscar' },
+    ],
+  };
+
+  it('rejects 共付 and 共同 as person names and never returns 共付 from defaultPayer', () => {
+    expect(isReservedPersonName('共付')).toBe(true);
+    expect(isReservedPersonName(' 共同 ')).toBe(true);
+    expect(isReservedPersonName('Oscar')).toBe(false);
+    expect(addPerson(trip, '共付')).toBe(trip);
+    expect(addPerson(trip, '  共付')).toBe(trip);
+    expect(addPerson(trip, '共同')).toBe(trip);
+    expect(renamePerson(trip, 'Oscar', '共付')).toBe(trip);
+    expect(renamePerson(trip, 'Oscar', '共同')).toBe(trip);
+    expect(defaultPayer(['共同', '共付', 'Oscar'])).toBe('Oscar');
+    expect(defaultPayer(['共付'])).toBe('');
+    expect(defaultPayer(['共同', ' 共付 '])).toBe('');
+  });
+
+  it('rename and remove leave payer 共付 alone (NotebookShell uses nextExpensePayer)', () => {
+    expect(nextExpensePayer('共付', 'Oscar', '小奧')).toBe('共付');
+    expect(nextExpensePayer(' 共付 ', 'Oscar', '小奧')).toBe(' 共付 ');
+    expect(nextExpensePayer('Oscar', 'Oscar', '小奧')).toBe('小奧');
+
+    const renamed = renamePerson(trip, 'Oscar', '小奧');
+    expect(renamed.expenses.find((e) => e.id === 'j')).toMatchObject({
+      payer: '共付',
+      assignedTo: '小奧',
+    });
+    expect(renamed.expenses.find((e) => e.id === 'j').items[0].assignedTo).toBe('小奧');
+    expect(renamed.expenses.find((e) => e.id === 'o').payer).toBe('小奧');
+
+    const removed = removePerson(trip, 'Oscar');
+    expect(removed.expenses.find((e) => e.id === 'j').payer).toBe('共付');
+    expect(removed.expenses.find((e) => e.id === 'j').assignedTo).toBe('共同');
+    expect(removed.expenses.find((e) => e.id === 'o').payer).toBe('阿明');
   });
 });

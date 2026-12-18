@@ -16,6 +16,7 @@ import {
   topExpenses,
 } from './refCharts';
 import { ledgerTotalSummary } from './refLedgerTotal.js';
+import { parseRoute } from './refLogic';
 
 const trip = createRefTrip(); // 2026-10-18 .. 2026-10-27, budget 15000
 
@@ -476,5 +477,29 @@ describe('settlements excluded from spend charts / ledger / scan inputs', () => 
     expect(withStl.expenses.length).toBe(expenses.length);
     expect(withStl.settlements).toHaveLength(1);
     expect(withStl.expenses.some((e) => e.id === 'stl-1')).toBe(false);
+  });
+});
+
+describe('settleUp joint payer', () => {
+  it('splits 共付 paid totals and round-trips payer=共付 through ledgerHash', () => {
+    const people = ['共同', 'Oscar', 'Barbie'];
+    const expenses = [
+      { id: 'shared', hkdAmount: 200, payer: '共付', assignedTo: '共同' },
+      { id: 'oscar', hkdAmount: 90, payer: 'Oscar', assignedTo: 'Barbie' },
+    ];
+    const res = settleUp(expenses, people);
+    expect(res.rows).toEqual([
+      { person: 'Oscar', paid: 190, owed: 100, repaid: 0, received: 0, net: 90, remaining: 90 },
+      { person: 'Barbie', paid: 100, owed: 190, repaid: 0, received: 0, net: -90, remaining: -90 },
+    ]);
+    const paid = res.rows.reduce((s, r) => s + r.paid, 0);
+    const owed = res.rows.reduce((s, r) => s + r.owed, 0);
+    expect(paid).toBe(owed);
+    expect(paid).toBe(290);
+
+    const hash = ledgerHash({ payer: '共付' });
+    expect(parseRoute(`#${hash}`).filters.payer).toBe('共付');
+    expect(parseRoute('#ledger&payer=共付').filters.payer).toBe('共付');
+    expect(parseRoute(`#ledger&payer=${encodeURIComponent('共付')}`).filters.payer).toBe('共付');
   });
 });

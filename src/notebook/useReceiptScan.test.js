@@ -107,6 +107,27 @@ describe('scanResultToFormFields — mapping real AI expense to AddForm fields',
     expect('id' in fields).toBe(false);
   });
 
+  it('keeps a user-selected 共付 payer when the scan names someone else, and still defaults to payerDefault', () => {
+    const kept = scanResultToFormFields(
+      { payer: 'Oscar', originalAmount: 100, store: 'Shop', currency: 'JPY' },
+      { currentForm: { payer: '共付', amount: '80', store: 'Old' }, payerDefault: '阿明' },
+    );
+    expect(kept.payer).toBe('共付');
+
+    const spaced = scanResultToFormFields(
+      { payer: 'Oscar', originalAmount: 100, store: 'Shop', currency: 'JPY' },
+      { currentForm: { payer: ' 共付 ' }, payerDefault: '阿明' },
+    );
+    expect(spaced.payer).toBe('共付');
+
+    const fresh = scanResultToFormFields(
+      { originalAmount: 100, store: 'Shop', currency: 'JPY' },
+      { payerDefault: 'Oscar' },
+    );
+    expect(fresh.payer).toBe('Oscar');
+    expect(fresh.payer).not.toBe('共付');
+  });
+
   it('keeps defaultDate when AI date is missing and keeps defaultTime(now) when AI time is missing', () => {
     const aiNoDateOrTime = buildExpenseFromAI(
       {

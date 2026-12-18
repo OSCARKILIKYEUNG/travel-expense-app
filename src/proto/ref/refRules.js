@@ -10,6 +10,7 @@ import {
   parseRoute,
   zhDate,
 } from './refLogic';
+import { isJointPayer } from './refShares';
 
 /** Check whether a string is a real calendar YYYY-MM-DD date. */
 export function isValidISODate(str) {
@@ -47,11 +48,31 @@ export function defaultTime(now = new Date()) {
   return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
 }
 
-/** First person in `people` other than '共同', else ''. */
+/** First person in `people` other than '共同' or '共付', else ''. Never returns the joint-payer bucket. */
 export function defaultPayer(people) {
   if (!Array.isArray(people)) return '';
-  const found = people.find((p) => p && String(p).trim() && String(p).trim() !== '共同');
+  const found = people.find((p) => {
+    const name = String(p ?? '').trim();
+    return name && name !== '共同' && !isJointPayer(name);
+  });
   return found ? String(found).trim() : '';
+}
+
+/** True for bucket names that cannot be members: 共同 and 共付. */
+export function isReservedPersonName(name) {
+  const clean = String(name ?? '').trim();
+  return clean === '共同' || isJointPayer(clean);
+}
+
+/**
+ * Next `expense.payer` when a member is renamed (`from` -> `to`) or removed
+ * (`from` is the removed name, `to` is the fallback payer).
+ * Payer '共付' is never rewritten.
+ */
+export function nextExpensePayer(payer, from, to) {
+  if (isJointPayer(payer)) return payer;
+  if (payer === from) return to;
+  return payer;
 }
 
 /** Default payment method: trip.lastPayment ('cash'|'card'), else last valid expense payment, else 'cash'. */
@@ -535,14 +556,15 @@ export function buildReport(trip) {
 
 /**
  * P1-8: Rename a person in `trip.settings.people` and update matching `expense.assignedTo`, `expense.payer` (and line items).
- * Rejects blank, unchanged, '共同', or duplicate names by returning `trip` unchanged.
+ * Rejects blank, unchanged, '共同', '共付', or duplicate names by returning `trip` unchanged.
+ * Does not rewrite expenses whose payer is '共付'.
  */
 export function renamePerson(trip, from, to) {
   if (!trip) return trip;
   const cleanFrom = String(from ?? '').trim();
   const cleanTo = String(to ?? '').trim();
   const people = trip.settings?.people || [];
-  if (!cleanFrom || !cleanTo || cleanFrom === '共同') return trip;
+  if (!cleanFrom || !cleanTo || isReservedPersonName(cleanFrom) || isReservedPersonName(cleanTo)) return trip;
   if (!people.includes(cleanFrom)) return trip;
   if (cleanFrom === cleanTo || people.includes(cleanTo)) return trip;
 
@@ -555,7 +577,7 @@ export function renamePerson(trip, from, to) {
     expenses: (trip.expenses || []).map((e) => ({
       ...e,
       assignedTo: e.assignedTo === cleanFrom ? cleanTo : e.assignedTo,
-      ...(e.payer !== undefined ? { payer: e.payer === cleanFrom ? cleanTo : e.payer } : {}),
+      ...(e.payer !== undefined ? { payer: nextExpensePayer(e.payer, cleanFrom, cleanTo) } : {}),
       items: Array.isArray(e.items)
         ? e.items.map((it) => (it?.assignedTo === cleanFrom ? { ...it, assignedTo: cleanTo } : it))
         : e.items,
@@ -574,13 +596,13 @@ export function renamePerson(trip, from, to) {
 
 /**
  * P1-8: Add a new person to `trip.settings.people`.
- * Rejects blank or duplicate names by returning `trip` unchanged.
+ * Rejects blank, duplicate, '共同', or '共付' by returning `trip` unchanged.
  */
 export function addPerson(trip, name) {
   if (!trip) return trip;
   const clean = String(name ?? '').trim();
   const people = trip.settings?.people || [];
-  if (!clean || people.includes(clean)) return trip;
+  if (!clean || isReservedPersonName(clean) || people.includes(clean)) return trip;
   return {
     ...trip,
     settings: {
@@ -594,6 +616,7 @@ export function addPerson(trip, name) {
  * P1-8: Remove a person from `trip.settings.people`.
  * '共同' cannot be removed; expenses of the removed person are reassigned to '共同';
  * expenses whose `payer` is removed get `payer` = first remaining non-共同 person (or '').
+ * Expenses whose payer is '共付' are left unchanged.
  */
 export function removePerson(trip, name) {
   if (!trip) return trip;
@@ -629,7 +652,9 @@ export function removePerson(trip, name) {
     expenses: (trip.expenses || []).map((e) => ({
       ...e,
       assignedTo: e.assignedTo === target ? '共同' : e.assignedTo,
-      ...(e.payer === target ? { payer: fallbackPayer } : {}),
+      ...(e.payer !== undefined && nextExpensePayer(e.payer, target, fallbackPayer) !== e.payer
+        ? { payer: nextExpensePayer(e.payer, target, fallbackPayer) }
+        : {}),
       items: Array.isArray(e.items)
         ? e.items.map((it) => (it?.assignedTo === target ? { ...it, assignedTo: '共同' } : it))
         : e.items,

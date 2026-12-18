@@ -63,6 +63,35 @@ describe('refRepayment pure helpers', () => {
     });
   });
 
+  it('passes optional expenseId through only when it is a non-empty string', () => {
+    const linked = buildSettlementRow(
+      {
+        from: 'A',
+        to: 'B',
+        amount: 772,
+        currency: 'HKD',
+        date: '2026-10-22',
+        note: '已付清：壽司（10/21）',
+        expenseId: '  sushi  ',
+      },
+      { accountingCurrency: 'HKD', tripCurrency: 'JPY', rate: 0.05 },
+    );
+    expect(linked.expenseId).toBe('sushi');
+    expect(linked.hkdAmount).toBe(772);
+
+    const blank = buildSettlementRow(
+      { from: 'A', to: 'B', amount: 10, currency: 'HKD', expenseId: '   ' },
+      { accountingCurrency: 'HKD' },
+    );
+    expect(blank).not.toHaveProperty('expenseId');
+
+    const numeric = buildSettlementRow(
+      { from: 'A', to: 'B', amount: 10, currency: 'HKD', expenseId: 12 },
+      { accountingCurrency: 'HKD' },
+    );
+    expect(numeric.expenseId).toBe('12');
+  });
+
   it('resolves trip currencies and ref rate with safe fallbacks', () => {
     expect(resolveTripAccountingCurrency({ accountingCurrency: 'twd' })).toBe('TWD');
     expect(resolveTripAccountingCurrency({})).toBe('HKD');
@@ -94,6 +123,9 @@ describe('refRepayment pure helpers', () => {
     expect(filterSettlements(list, { date: 'undated' }).map((s) => s.id)).toEqual(['s3']);
     expect(filterSettlements(list, { query: 'payme' }).map((s) => s.id)).toEqual(['s1']);
     expect(filterSettlements(list, { query: 'May' }).map((s) => s.id)).toEqual(['s2', 's3']);
+    // 共付 is an expense payer bucket. Repayments are person-to-person, so the
+    // joint filter matches none (it does not mean "show every repayment").
+    expect(filterSettlements(list, { payer: '共付' })).toEqual([]);
   });
 
   it('merges settlements into groupLedger output without changing expense day totals', () => {

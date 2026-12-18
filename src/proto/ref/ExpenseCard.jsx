@@ -15,6 +15,7 @@ import { SavedAdjustments } from './PaidAmountFormula';
 import { useSavedReceiptItems } from './ReceiptItemsDisclosure';
 import { isKnownScan, readSourceCurrency } from './receiptItemsDisplay';
 import { fmtHKD, fmtJPY } from './refLogic';
+import { isJointPayer } from './refShares';
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -257,6 +258,11 @@ export default function ExpenseCard({
                   <PinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stamp/80" />
                   <span className="min-w-0 break-words">{expense.place}</span>
                 </div>
+              )}
+              {isJointPayer(expense.payer) && (
+                <p data-testid="expense-payer" className="meta-quiet mt-0.5 text-xs text-ink-muted">
+                  {t('notebook.addForm.jointPayer')}
+                </p>
               )}
             </div>
 
