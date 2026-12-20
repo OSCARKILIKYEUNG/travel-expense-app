@@ -34,7 +34,7 @@ if (typeof globalThis.PointerEvent === 'undefined') {
   globalThis.PointerEvent = FakePointerEvent;
 }
 
-const css = readFileSync(resolve(process.cwd(), 'src/theme/journal.css'), 'utf8');
+const css = readFileSync(resolve(process.cwd(), 'src/theme/journal.css'), 'utf8').replace(/\r\n/g, '\n');
 const viewSrc = readFileSync(
   resolve(process.cwd(), 'src/components/auth/MagazineCoverView.jsx'),
   'utf8',

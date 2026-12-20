@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toRefExpense } from '../adapters/refDataAdapter';
 import DuplicateReviewDialog from '../components/expense/DuplicateReviewDialog';
 import HashDuplicateDialog from '../components/expense/HashDuplicateDialog';
+import ReplaceUndoBar from '../components/expense/ReplaceUndoBar';
 import '../i18n';
 import { resolveStickerIdAfterSave } from '../motion/stickerKeyframes';
 import { DURATION_MS } from '../motion/tokens';
@@ -29,7 +30,11 @@ import {
 } from '../proto/ref/refRules';
 import { ledgerHash } from '../proto/ref/refCharts';
 import { assignWholeBill } from '../proto/ref/refShares';
-import { applyDuplicateDecisions } from '../utils/duplicateDecisions';
+import {
+  applyDuplicateDecisions,
+  createUndoState,
+  undoReplace,
+} from '../utils/duplicateDecisions';
 import { normalizeDate } from '../utils/duplicates';
 import JournalPage from '../journal/JournalPage';
 import {
@@ -69,6 +74,7 @@ import {
 import {
   adaptTripForNotebook,
   mergeDayPatch,
+  nextPersistedExpenseId,
   preparePersistedExpense,
   refRateToForeignPerHome,
 } from './tripRate';
@@ -198,6 +204,9 @@ export default function NotebookApp({
   exchangeRates: propExchangeRates,
   defaultAssignee: propDefaultAssignee,
   onResolveDuplicateConflicts,
+  replaceUndo: replaceUndoProp,
+  onUndoReplace,
+  currentTripId: currentTripIdProp,
   actionsRef,
   onSelectTrip,
   onCreateTrip,
@@ -313,7 +322,9 @@ export default function NotebookApp({
   }, []);
 
   const [dupConflicts, setDupConflicts] = useState([]);
+  const [dupExisting, setDupExisting] = useState(null);
   const [pendingDupTargetHash, setPendingDupTargetHash] = useState('');
+  const [mockReplaceUndo, setMockReplaceUndo] = useState(null);
   const saveAllBatchLockRef = useRef(false);
 
   // Fixture scanner state for ?proto=notebook (when no external scanner prop is supplied)
@@ -586,7 +597,7 @@ export default function NotebookApp({
       ...current,
       expenses: (Array.isArray(current?.expenses) ? current.expenses : []).map((expense) => (
         String(expense?.id) === String(expenseId)
-          ? { ...expense, excludeFromSplit: flag }
+          ? { ...expense, excludeFromSplit: flag, editedAt: new Date().toISOString() }
           : expense
       )),
     }));
@@ -611,7 +622,9 @@ export default function NotebookApp({
     updateActiveMockTrip((current) => ({
       ...current,
       expenses: (Array.isArray(current?.expenses) ? current.expenses : []).map((row) => (
-        String(row?.id) === String(expenseId) ? assignWholeBill(row, nextAssignee) : row
+        String(row?.id) === String(expenseId)
+          ? { ...assignWholeBill(row, nextAssignee), editedAt: new Date().toISOString() }
+          : row
       )),
     }));
   }, [onAssignExpense, updateActiveMockTrip]);
@@ -1023,14 +1036,18 @@ export default function NotebookApp({
       const navigateAfter = options?.navigateAfter !== false;
       const silent = Boolean(options?.silent);
       const scanBase = options?.scanBase !== undefined ? options.scanBase : activeScanDraft;
+      const existingForDup = Array.isArray(options?.existingExpenses)
+        ? options.existingExpenses
+        : effectiveRawExpenses;
+      const deferDuplicateDialog = Boolean(options?.deferDuplicateDialog);
       const tripId = trip.id;
-      const isEdit = Boolean(data.id);
-      const previousRecord = isEdit
+      const previousRecord = data.id
         ? trip.expenses.find((x) => String(x.id) === String(data.id)) || null
         : null;
-      const rawExisting = isEdit
+      const rawExisting = data.id
         ? effectiveRawExpenses.find((x) => String(x?.id) === String(data.id)) || null
         : null;
+      const isEdit = Boolean(previousRecord || rawExisting);
       const normalizedDate = data.date ? normalizeDate(data.date) || '' : '';
       const targetHash = postSaveTarget({ origin: addOrigin.origin, savedDate: normalizedDate });
 
@@ -1039,16 +1056,19 @@ export default function NotebookApp({
       let savedId;
 
       if (onSaveExpense) {
-        const res = onSaveExpense(data, { scanBase, keepBatch });
+        const res = onSaveExpense(data, { scanBase, keepBatch, existingExpenses: existingForDup });
         if (res?.action === 'conflict' && Array.isArray(res.conflicts) && res.conflicts.length > 0) {
-          setDupConflicts(res.conflicts);
-          setPendingDupTargetHash(targetHash);
-          return { action: 'conflict', conflicts: res.conflicts, savedId: null };
+          if (!deferDuplicateDialog) {
+            setDupConflicts(res.conflicts);
+            setDupExisting(existingForDup);
+            setPendingDupTargetHash(targetHash);
+          }
+          return { action: 'conflict', conflicts: res.conflicts, savedId: null, record: res.record };
         }
         savedRecord = res?.savedRecord || {
           ...(previousRecord || {}),
           ...data,
-          id: previousRecord ? previousRecord.id : data.id || `n${Date.now()}`,
+          id: previousRecord ? previousRecord.id : data.id || nextPersistedExpenseId(Date.now(), 'n'),
           date: normalizedDate,
         };
         persistedRecord = res?.record || savedRecord;
@@ -1068,7 +1088,7 @@ export default function NotebookApp({
           if (nextLastPayment) {
             updateActiveMockTrip((t) => ({ ...t, lastPayment: nextLastPayment }));
           }
-          const routed = routeScannedSave(record, effectiveRawExpenses, {
+          const routed = routeScannedSave(record, existingForDup, {
             isEdit: false,
             isScanned: true,
           });
@@ -1076,9 +1096,12 @@ export default function NotebookApp({
             clearActiveScan();
           }
           if (routed.action === 'conflict' && routed.conflicts.length > 0) {
-            setDupConflicts(routed.conflicts);
-            setPendingDupTargetHash(targetHash);
-            return { action: 'conflict', conflicts: routed.conflicts, savedId: null };
+            if (!deferDuplicateDialog) {
+              setDupConflicts(routed.conflicts);
+              setDupExisting(existingForDup);
+              setPendingDupTargetHash(targetHash);
+            }
+            return { action: 'conflict', conflicts: routed.conflicts, savedId: null, record };
           }
           savedRecord = refRecord;
           persistedRecord = isLegacyMockSeed ? record : refRecord;
@@ -1113,7 +1136,7 @@ export default function NotebookApp({
             return { ...t, ...patch, expenses: [...t.expenses, record] };
           });
         } else {
-          savedId = isEdit && previousRecord ? previousRecord.id : data.id || `n${Date.now()}`;
+          savedId = isEdit && previousRecord ? previousRecord.id : data.id || nextPersistedExpenseId(Date.now(), 'n');
           savedRecord = isEdit
             ? {
                 ...(previousRecord || {}),
@@ -1174,7 +1197,7 @@ export default function NotebookApp({
           highlightId: isEdit ? savedId : null,
         });
       }
-      return { action: isEdit ? 'update' : 'add', savedId, savedRecord, conflicts: [] };
+      return { action: isEdit ? 'update' : 'add', savedId, savedRecord, record: persistedRecord, conflicts: [] };
     },
     [
       trip.id,
@@ -1203,9 +1226,13 @@ export default function NotebookApp({
       const saveable = getSaveableBatchItems(scanner.batchItems);
       const savedIds = new Set();
       let savedCount = 0;
-      let openedDupDialog = false;
+      const conflicts = [];
+      const startingExisting = Array.isArray(rawExpenses) ? rawExpenses : effectiveRawExpenses;
+      let workingExisting = [...(startingExisting || [])];
+      const startingIds = new Set(workingExisting.map((row) => String(row?.id)));
       const defaultAssignee =
         propDefaultAssignee || (people.includes('共同') ? '共同' : people[0] || '共同');
+      const storeRate = refRateToForeignPerHome(effectiveRate) || 1 / 0.0526;
       for (const item of saveable) {
         const payload = buildBatchSavePayload(item, {
           defaultDate,
@@ -1213,24 +1240,70 @@ export default function NotebookApp({
           paymentDefault: defaultPayment(trip),
           defaultAssignee,
         });
-        const res = saveExpense(payload, {
+        if (item.sourceHashForced || item.draft?.sourceHashForced) {
+          payload.sourceHashForced = true;
+        }
+        const { record } = preparePersistedExpense(payload, {
+          existing: null,
           scanBase: item.draft,
-          keepBatch: true,
-          navigateAfter: false,
-          silent: true,
+          tripCurrency: trip.tripCurrency || 'JPY',
+          exchangeRates: effectiveExchangeRates || { [trip.tripCurrency || 'JPY']: storeRate },
         });
+        const routed = routeScannedSave(record, workingExisting, {
+          isEdit: false,
+          isScanned: true,
+        });
+        if (routed.action === 'conflict' && routed.conflicts.length > 0) {
+          for (const conflict of routed.conflicts) {
+            conflicts.push({
+              ...conflict,
+              batchItemId: item.id,
+              sourceHashForced: Boolean(
+                item.sourceHashForced || item.draft?.sourceHashForced || record.sourceHashForced,
+              ),
+              ...(!startingIds.has(String(conflict.matchId)) ? { matchScope: 'batch' } : {}),
+            });
+          }
+          continue;
+        }
+        const res = saveExpense(
+          { ...payload, id: record.id },
+          {
+            scanBase: item.draft,
+            keepBatch: true,
+            navigateAfter: false,
+            silent: true,
+            existingExpenses: workingExisting,
+            deferDuplicateDialog: true,
+          },
+        );
         if (res?.action === 'conflict') {
-          openedDupDialog = true;
-          break;
+          for (const conflict of res.conflicts || []) {
+            conflicts.push({
+              ...conflict,
+              batchItemId: item.id,
+              sourceHashForced: Boolean(
+                item.sourceHashForced || item.draft?.sourceHashForced || record.sourceHashForced,
+              ),
+            });
+          }
+          continue;
         }
         if (res?.savedId) {
           scanner.markBatchItemSaved(item.id, res.savedId);
           savedIds.add(item.id);
           savedCount += 1;
+          workingExisting = [...workingExisting, res.record || record];
         }
       }
       if (savedCount > 0) {
         showToast(t('notebook.batchScan.savedCount', { count: savedCount }));
+      }
+      if (conflicts.length > 0) {
+        setDupConflicts(conflicts);
+        setDupExisting(workingExisting);
+        setPendingDupTargetHash('ledger');
+        return;
       }
       const remaining = (scanner.batchItems || []).filter(
         (item) => !savedIds.has(item.id) && item.status !== 'saved',
@@ -1242,7 +1315,7 @@ export default function NotebookApp({
           item.status === 'error' ||
           (item.status === 'ready' && !item.savedExpenseId),
       );
-      if (!unfinished && !openedDupDialog) {
+      if (!unfinished) {
         clearActiveScan();
         go('ledger', true);
       }
@@ -1261,32 +1334,101 @@ export default function NotebookApp({
     showToast,
     t,
     clearActiveScan,
+    rawExpenses,
+    effectiveRawExpenses,
+    effectiveRate,
+    effectiveExchangeRates,
   ]);
 
   const finalizeDuplicateDialog = useCallback(
-    (decisions) => {
+    (decisions, { confirmed = true } = {}) => {
       const currentConflicts = dupConflicts;
       setDupConflicts([]);
+      setDupExisting(null);
       const batchStillOpen = Boolean(scanner?.isBatchActive);
+      if (!confirmed) {
+        setPendingDupTargetHash('');
+        return;
+      }
       if (!batchStillOpen) {
         clearActiveScan();
       }
+      let summary = { skipped: 0, kept: 0, replaced: 0, pending: 0 };
       if (onResolveDuplicateConflicts) {
-        onResolveDuplicateConflicts(currentConflicts, decisions);
+        summary = onResolveDuplicateConflicts(currentConflicts, decisions) || summary;
       } else {
-        updateActiveMockTrip((t) => {
-          const resolved = applyDuplicateDecisions(t.expenses, currentConflicts, decisions);
-          return {
-            ...t,
-            expenses: isLegacyMockSeed
-              ? resolved.expenses
-              : resolved.expenses.map((e) => toRefExpense(e)),
-          };
-        });
+        const resolved = applyDuplicateDecisions(
+          effectiveRawExpenses,
+          currentConflicts,
+          decisions,
+        );
+        summary = resolved.summary;
+        const undoState = createUndoState(resolved.undoEntries, trip.id);
+        if (undoState) setMockReplaceUndo(undoState);
+        updateActiveMockTrip((tripState) => ({
+          ...tripState,
+          expenses: isLegacyMockSeed
+            ? resolved.expenses
+            : resolved.expenses.map((e) => toRefExpense(e)),
+        }));
       }
+      if ((summary.skipped || 0) > 0 || (summary.kept || 0) > 0) {
+        showToast(
+          t('toast.duplicateResolved', {
+            skipped: summary.skipped || 0,
+            kept: summary.kept || 0,
+            replaced: summary.replaced || 0,
+          }),
+        );
+      }
+
+      const skippedBatchIds = new Set();
+      const savedBatchIds = new Set();
+      let inspectedBatchItem = false;
+      for (const conflict of currentConflicts) {
+        const batchItemId = conflict?.batchItemId;
+        if (batchItemId == null || batchItemId === '') continue;
+        const choice = decisions?.[conflict.record.id] ?? decisions?.[String(conflict.record.id)];
+        if (choice === 'skip') {
+          scanner?.removeBatchItem?.(batchItemId);
+          skippedBatchIds.add(String(batchItemId));
+        } else {
+          scanner?.markBatchItemSaved?.(batchItemId, conflict.record.id);
+          savedBatchIds.add(String(batchItemId));
+        }
+        if (
+          scanner?.activeBatchItemId != null &&
+          String(scanner.activeBatchItemId) === String(batchItemId)
+        ) {
+          inspectedBatchItem = true;
+        }
+      }
+      if (inspectedBatchItem) {
+        scanner?.selectBatchItem?.(null);
+      }
+
       const nextHash = pendingDupTargetHash || 'ledger';
       setPendingDupTargetHash('');
-      if (!batchStillOpen && parseRoute(currentWindowHash(initialHash)).screen === 'add') {
+      if (batchStillOpen) {
+        const remaining = (scanner.batchItems || []).filter(
+          (item) => !skippedBatchIds.has(String(item.id)),
+        );
+        const unfinished = remaining.some((item) => {
+          if (savedBatchIds.has(String(item.id)) || item.status === 'saved') return false;
+          return (
+            item.status === 'queued' ||
+            item.status === 'scanning' ||
+            item.status === 'error' ||
+            (item.status === 'ready' && !item.savedExpenseId)
+          );
+        });
+        if (!unfinished) {
+          clearActiveScan();
+          go('ledger', true);
+        }
+        return;
+      }
+      if (parseRoute(currentWindowHash(initialHash)).screen === 'add') {
         go(nextHash, true);
       }
     },
@@ -1298,9 +1440,36 @@ export default function NotebookApp({
       isLegacyMockSeed,
       pendingDupTargetHash,
       initialHash,
-      scanner?.isBatchActive,
+      scanner,
+      showToast,
+      t,
+      effectiveRawExpenses,
+      trip.id,
     ],
   );
+
+  const cancelDuplicateDialog = useCallback(() => {
+    finalizeDuplicateDialog({}, { confirmed: false });
+  }, [finalizeDuplicateDialog]);
+
+  const undoNotebookReplace = useCallback(() => {
+    if (onUndoReplace) {
+      onUndoReplace();
+      return;
+    }
+    if (!mockReplaceUndo) return;
+    updateActiveMockTrip((tripState) => {
+      const result = undoReplace(tripState.expenses, mockReplaceUndo);
+      return {
+        ...tripState,
+        expenses: isLegacyMockSeed
+          ? result.expenses
+          : result.expenses.map((e) => toRefExpense(e)),
+      };
+    });
+    setMockReplaceUndo(null);
+    showToast(t('toast.replaceUndone'));
+  }, [onUndoReplace, mockReplaceUndo, updateActiveMockTrip, isLegacyMockSeed, showToast, t]);
 
   const handleUndo = () => {
     if (!toast?.undo) return;
@@ -1429,7 +1598,20 @@ export default function NotebookApp({
               navigateAfter: false,
               silent: true,
             });
-            if (res?.action === 'conflict') return;
+            if (res?.action === 'conflict') {
+              setDupConflicts(
+                (res.conflicts || []).map((conflict) => ({
+                  ...conflict,
+                  batchItemId: activeBatchItem.id,
+                  sourceHashForced: Boolean(
+                    activeBatchItem.sourceHashForced ||
+                      activeBatchItem.draft?.sourceHashForced ||
+                      conflict.record?.sourceHashForced,
+                  ),
+                })),
+              );
+              return;
+            }
             if (res?.savedId) {
               scanner.markBatchItemSaved(activeBatchItem.id, res.savedId);
               showToast(t('notebook.batchScan.savedOne'));
@@ -1587,7 +1769,13 @@ export default function NotebookApp({
   );
 
   const hashConflicts = scanner?.hashConflicts || [];
-  const dialogExisting = Array.isArray(rawExpenses) ? rawExpenses : effectiveRawExpenses;
+  const dialogExisting = Array.isArray(dupExisting)
+    ? dupExisting
+    : Array.isArray(rawExpenses)
+      ? rawExpenses
+      : effectiveRawExpenses;
+  const notebookReplaceUndo = replaceUndoProp !== undefined ? replaceUndoProp : mockReplaceUndo;
+  const notebookTripId = currentTripIdProp || trip.id;
 
   return (
     <div className="jr-notebook-shell jr-desk text-ink">
@@ -1612,8 +1800,8 @@ export default function NotebookApp({
         open={dupConflicts.length > 0}
         conflicts={dupConflicts}
         existing={dialogExisting}
-        onConfirm={(decisions) => finalizeDuplicateDialog(decisions)}
-        onClose={() => finalizeDuplicateDialog({})}
+        onConfirm={(decisions) => finalizeDuplicateDialog(decisions, { confirmed: true })}
+        onClose={cancelDuplicateDialog}
       />
       <Header trip={trip} trips={trips} onSelectTrip={selectTrip} tab={tab} />
       <main className="jr-notebook-main mx-auto w-full min-w-0 pb-[calc(var(--jr-mobile-nav-clearance)+env(safe-area-inset-bottom,0px))] lg:max-w-6xl lg:pb-10">
@@ -1628,6 +1816,14 @@ export default function NotebookApp({
         onDismiss={() => setToast(null)}
         onHoverChange={setToastHover}
         onFocusChange={setToastFocus}
+      />
+      <ReplaceUndoBar
+        notebook
+        aboveToast={Boolean(toast)}
+        replaceUndo={notebookReplaceUndo}
+        onUndo={undoNotebookReplace}
+        currentTripId={notebookTripId}
+        expenses={Array.isArray(rawTrip?.expenses) ? rawTrip.expenses : effectiveRawExpenses}
       />
       <BottomNav tab={tab} />
     </div>

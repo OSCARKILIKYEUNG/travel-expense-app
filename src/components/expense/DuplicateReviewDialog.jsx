@@ -5,9 +5,11 @@ import { AlertCircle } from '../ui/Icons';
 import { getExpenseStoreDisplay } from '../../utils/displayNames';
 import { isUserEdited } from '../../utils/duplicates';
 import {
+  choiceForConflict,
   createDuplicateReviewState,
   duplicateReviewReduce,
   shouldShowReplaceConfirm,
+  uniqueReplaceMatchIds,
 } from '../../utils/duplicateDecisions';
 import { formatNumber } from '../../utils/currency';
 
@@ -24,11 +26,22 @@ function summarize(expense, t, lang) {
 
 const CHOICES = ['skip', 'keep', 'replace'];
 
+function sharedMatchIds(conflicts) {
+  const counts = new Map();
+  for (const conflict of conflicts || []) {
+    const key = String(conflict?.matchId ?? '');
+    if (!key) continue;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([id]) => id));
+}
+
 /**
  * One review dialog per upload batch.
- * - Default choice for every receipt is 略過 (skip). 取代舊記錄 is never default and has no "apply to all".
+ * - Default choice is 略過 (skip), except hash-forced scans which default to 兩筆都保留.
+ * - 取代舊記錄 is never default and is mutually exclusive per matchId.
  * - Replace needs a second confirmation step.
- * - Closing without confirming keeps all new records (onClose) and the list banner shows.
+ * - Closing without confirming does not save the conflicting records.
  *
  * @param {{ open: boolean, conflicts: Array<{record:object, matchId:number, level:string}>,
  *   existing: object[], onConfirm: (decisions: Record<string, string>) => void, onClose: () => void }} props
@@ -36,27 +49,31 @@ const CHOICES = ['skip', 'keep', 'replace'];
 export default function DuplicateReviewDialog({ open, conflicts, existing, onConfirm, onClose }) {
   const { t, i18n } = useTranslation();
   const sessionKey = open ? (conflicts || []).map((c) => String(c?.record?.id ?? '')).join('|') : '';
-  const [review, setReview] = useState(() => createDuplicateReviewState(existing));
+  const [review, setReview] = useState(() => createDuplicateReviewState(existing, conflicts));
   const [seenSession, setSeenSession] = useState(sessionKey);
   // Reset before paint when a new batch opens, so a previous 取代 confirm
   // cannot reappear (with a zero count) for the next edited record.
   let reviewNow = review;
   if (seenSession !== sessionKey) {
-    reviewNow = createDuplicateReviewState(existing);
+    reviewNow = createDuplicateReviewState(existing, conflicts);
     setSeenSession(sessionKey);
     setReview(reviewNow);
   }
 
   if (!open) return null;
 
-  const choiceOf = (id) => reviewNow.choices[id] || 'skip';
-  const byId = new Map((existing || []).map((e) => [e.id, e]));
-  const replaceRows = (conflicts || []).filter((c) => choiceOf(c.record.id) === 'replace' && byId.has(c.matchId));
-  const anyEdited = replaceRows.some((c) => isUserEdited(byId.get(c.matchId)));
+  const choiceOf = (conflict) => choiceForConflict(reviewNow, conflict);
+  const findExisting = (id) => (existing || []).find((e) => String(e?.id) === String(id)) || null;
+  const replaceMatchIds = uniqueReplaceMatchIds(conflicts, reviewNow, existing);
+  const replaceRows = replaceMatchIds
+    .map((matchId) => (conflicts || []).find((c) => String(c.matchId) === String(matchId) && choiceOf(c) === 'replace'))
+    .filter(Boolean);
+  const anyEdited = replaceRows.some((c) => isUserEdited(findExisting(c.matchId)));
+  const sharedIds = sharedMatchIds(conflicts);
 
   const finalize = () => {
     const decisions = {};
-    for (const c of conflicts) decisions[c.record.id] = choiceOf(c.record.id);
+    for (const c of conflicts) decisions[c.record.id] = choiceOf(c);
     onConfirm(decisions);
   };
 
@@ -68,9 +85,17 @@ export default function DuplicateReviewDialog({ open, conflicts, existing, onCon
     finalize();
   };
 
+  const handleStepClose = () => {
+    if (shouldShowReplaceConfirm(reviewNow, replaceRows.length)) {
+      setReview((s) => duplicateReviewReduce(s, { type: 'back' }));
+      return;
+    }
+    onClose?.();
+  };
+
   if (shouldShowReplaceConfirm(reviewNow, replaceRows.length)) {
     return (
-      <Dialog open onClose={onClose} size="sm">
+      <Dialog open onClose={handleStepClose} size="sm">
         <div data-review-step="confirm" className="flex items-center gap-3 mb-4">
           <div className="bg-coral-soft p-3 rounded-full">
             <AlertCircle className="text-coral-ink" size={24} />
@@ -80,9 +105,9 @@ export default function DuplicateReviewDialog({ open, conflicts, existing, onCon
         <p className="text-ink-soft mb-3">{t('duplicateDialog.replaceConfirmMessage', { count: replaceRows.length })}</p>
         <ul className="mb-3 space-y-1 text-sm text-ink-soft">
           {replaceRows.map((c) => (
-            <li key={c.record.id}>
-              {summarize(byId.get(c.matchId), t, i18n.language)}
-              {isUserEdited(byId.get(c.matchId)) && (
+            <li key={String(c.matchId)}>
+              {summarize(findExisting(c.matchId), t, i18n.language)}
+              {isUserEdited(findExisting(c.matchId)) && (
                 <span className="ml-1 text-mustard-ink font-semibold">{t('duplicateDialog.editedBadge')}</span>
               )}
             </li>
@@ -103,26 +128,32 @@ export default function DuplicateReviewDialog({ open, conflicts, existing, onCon
   }
 
   return (
-    <Dialog open onClose={onClose} title={t('duplicateDialog.title')} size="lg">
+    <Dialog open onClose={handleStepClose} title={t('duplicateDialog.title')} size="lg">
       <div className="space-y-3" data-review-step="choose">
         <p className="text-xs text-ink-soft">
           {t('duplicateDialog.body', { count: conflicts.length })}
         </p>
+        {sharedIds.size > 0 && (
+          <p className="text-xs text-mustard-ink" data-shared-match-note="true">
+            {t('duplicateDialog.sharedMatchNote')}
+          </p>
+        )}
         <ul className="space-y-3 max-h-[55vh] overflow-y-auto">
           {conflicts.map((c) => {
-            const old = byId.get(c.matchId);
-            const choice = choiceOf(c.record.id);
+            const old = findExisting(c.matchId);
+            const choice = choiceOf(c);
             const existingSummary = old ? summarize(old, t, i18n.language) : t('duplicateDialog.existingMissing');
             const editedSuffix = old && isUserEdited(old) ? ` ${t('duplicateDialog.editedBadge')}` : '';
-            const existingFullText = `${t('duplicateDialog.existing')} ${existingSummary}${editedSuffix}`;
+            const existingLabel = c.matchScope === 'batch' ? t('duplicateDialog.batchExisting') : t('duplicateDialog.existing');
+            const existingFullText = `${existingLabel} ${existingSummary}${editedSuffix}`;
             const scannedSummary = summarize(c.record, t, i18n.language);
             const scannedFullText = `${t('duplicateDialog.scanned')} ${scannedSummary}`;
-            const hintFullText = c.level === 'strong' ? t('duplicateDialog.hintStrong') : t('duplicateDialog.hintLikely');
+            const hintFullText = c.level === 'likely' ? t('duplicateDialog.hintLikely') : t('duplicateDialog.hintStrong');
             return (
               <li key={c.record.id} className="min-w-0 rounded-2xl border border-line bg-cream-soft p-3 space-y-2">
                 <div className="min-w-0 text-xs space-y-1">
                   <p className="min-w-0 truncate" title={existingFullText}>
-                    <span className="font-semibold text-ink-muted">{t('duplicateDialog.existing')}</span>{' '}
+                    <span className="font-semibold text-ink-muted">{existingLabel}</span>{' '}
                     {existingSummary}
                     {old && isUserEdited(old) && (
                       <span className="ml-1 text-mustard-ink font-semibold">{t('duplicateDialog.editedBadge')}</span>
@@ -135,6 +166,11 @@ export default function DuplicateReviewDialog({ open, conflicts, existing, onCon
                   <p className="min-w-0 truncate text-mustard-ink" title={hintFullText}>
                     {hintFullText}
                   </p>
+                  {c.sourceHashForced && (
+                    <p className="min-w-0 truncate text-teal-strong" data-hash-forced="true">
+                      {t('duplicateDialog.hashForcedHint')}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2" role="group">
                   {CHOICES.map((key) => {
@@ -155,7 +191,12 @@ export default function DuplicateReviewDialog({ open, conflicts, existing, onCon
                         aria-pressed={selected}
                         disabled={disabled}
                         data-choice={key}
-                        onClick={() => setReview((s) => duplicateReviewReduce(s, { type: 'choose', id: c.record.id, choice: key }))}
+                        onClick={() => setReview((s) => duplicateReviewReduce(s, {
+                          type: 'choose',
+                          id: c.record.id,
+                          choice: key,
+                          conflicts,
+                        }))}
                         className={`${base} ${tone}`}
                       >
                         {t(`duplicateDialog.choice_${key}`)}
@@ -169,7 +210,7 @@ export default function DuplicateReviewDialog({ open, conflicts, existing, onCon
         </ul>
         <p className="text-xs text-ink-muted">{t('duplicateDialog.closeNote')}</p>
         <div className="flex gap-3">
-          <button type="button" onClick={onClose} className="btn-secondary min-h-11 flex-1 whitespace-nowrap">{t('duplicateDialog.decideLater')}</button>
+          <button type="button" onClick={handleStepClose} className="btn-secondary min-h-11 flex-1 whitespace-nowrap">{t('duplicateDialog.decideLater')}</button>
           <button type="button" onClick={handleConfirm} className="btn-primary min-h-11 flex-1 whitespace-nowrap">{t('duplicateDialog.confirm')}</button>
         </div>
       </div>

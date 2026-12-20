@@ -58,19 +58,19 @@ export async function parseQueuedReceipts(queue, deps, onProgress) {
       if (parsed?._billing) applyBillingSnapshot?.(parsed._billing);
       const currency = resolveReceiptCurrency(parsed, deps?.homeCurrencyCode, deps?.tripCurrency);
       const rate = getExchangeRate(currency, deps?.exchangeRates || {});
-      results.push(
-        buildExpenseFromAI(
-          parsed,
-          item.index,
-          currency,
-          rate,
-          deps?.tripCurrency,
-          deps?.defaultAssignee,
-          deps?.allowedCategories ?? null,
-          item.hash,
-          deps?.fallbackDate || '',
-        ),
+      const expense = buildExpenseFromAI(
+        parsed,
+        item.index,
+        currency,
+        rate,
+        deps?.tripCurrency,
+        deps?.defaultAssignee,
+        deps?.allowedCategories ?? null,
+        item.hash,
+        deps?.fallbackDate || '',
       );
+      if (item.sourceHashForced) expense.sourceHashForced = true;
+      results.push(expense);
     } catch (err) {
       console.error(`第 ${item.index + 1} 張處理失敗:`, err);
       if (err?.billing) applyBillingSnapshot?.(err.billing);

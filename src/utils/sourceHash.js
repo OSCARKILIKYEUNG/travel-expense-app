@@ -125,7 +125,7 @@ export function resolveParseQueue(toParse, conflicts, decisions = {}) {
   const chosen = [];
   for (const conflict of conflicts || []) {
     const choice = decisions?.[conflict.index] ?? decisions?.[String(conflict.index)];
-    if (choice === 'scan') chosen.push(conflict);
+    if (choice === 'scan') chosen.push({ ...conflict, sourceHashForced: true });
   }
   return [...(toParse || []), ...chosen].sort((a, b) => a.index - b.index);
 }

@@ -395,7 +395,7 @@ async function parseBatchQueueItem(item, deps) {
   if (parsed?._billing) deps?.applyBillingSnapshot?.(parsed._billing);
   const currency = resolveReceiptCurrency(parsed, deps?.homeCurrencyCode, deps?.tripCurrency);
   const rate = getExchangeRate(currency, deps?.exchangeRates || {});
-  return buildExpenseFromAI(
+  const expense = buildExpenseFromAI(
     parsed,
     item.index,
     currency,
@@ -406,6 +406,21 @@ async function parseBatchQueueItem(item, deps) {
     item.hash,
     deps?.fallbackDate || '',
   );
+  if (item.sourceHashForced) expense.sourceHashForced = true;
+  return expense;
+}
+
+function hashGateRecords(expenses, batchItems) {
+  const fromExpenses = Array.isArray(expenses) ? expenses : [];
+  const fromBatch = (Array.isArray(batchItems) ? batchItems : [])
+    .filter((item) => item && (item.hash || item.draft?.sourceHash))
+    .map((item) => ({
+      id: item.id,
+      sourceHash: item.hash || item.draft?.sourceHash || '',
+      store: item.draft?.store || item.formData?.store || item.fileName || '',
+      date: item.draft?.date || item.formData?.date || '',
+    }));
+  return [...fromExpenses, ...fromBatch];
 }
 
 /**
@@ -442,6 +457,7 @@ export function useReceiptScan({
   const pendingScanRef = useRef({ date: '', dateSource: 'today', fromForm: false });
   const appendToBatchRef = useRef(false);
   const pendingBatchRouteRef = useRef(null);
+  const pendingSingleHashRef = useRef(false);
   const batchItemsRef = useRef([]);
   const batchGenerationRef = useRef(0);
   const batchFallbackRef = useRef({ date: '', source: 'today' });
@@ -761,6 +777,7 @@ export function useReceiptScan({
           file: entry.file,
           hash: entry.hash,
           index: Number.isInteger(entry.index) ? entry.index : startIndex + offset,
+          sourceHashForced: Boolean(entry.sourceHashForced),
         }),
       );
       commitBatchItems([...batchItemsRef.current, ...created]);
@@ -840,6 +857,8 @@ export function useReceiptScan({
       setHashConflicts([]);
       const batchRoute = pendingBatchRouteRef.current;
       pendingBatchRouteRef.current = null;
+      const singleHash = pendingSingleHashRef.current;
+      pendingSingleHashRef.current = false;
       if (!queue.length) {
         if (!batchRoute && batchItemsRef.current.length === 0) {
           setScanState({
@@ -856,9 +875,17 @@ export function useReceiptScan({
         await routeResolvedQueue(queue, batchRoute);
         return;
       }
+      if (singleHash) {
+        const { pending, fallbackDate, fallbackSource } = resolvePendingFallback();
+        onOpenForm?.({
+          date: fallbackDate,
+          dateSource: fallbackSource,
+          fromForm: pending.fromForm,
+        });
+      }
       await runParse(queue);
     },
-    [hashConflicts, routeResolvedQueue, runParse],
+    [hashConflicts, onOpenForm, resolvePendingFallback, routeResolvedQueue, runParse],
   );
 
   const confirmHashConflicts = useCallback(
@@ -958,34 +985,45 @@ export function useReceiptScan({
           pending.dateSource === 'selected' || pending.dateSource === 'today'
             ? pending.dateSource
             : resolved.source;
-        onOpenForm?.({
-          date: targetDate,
-          dateSource: targetSource,
-          fromForm: pending.fromForm,
-        });
-        setScanDraft(null);
-        setScanState({
-          status: 'loading',
-          message: translate(SCAN_LOADING_KEY),
-          draft: null,
-          token: Date.now(),
-        });
 
         try {
           const { toParse, conflicts: found } = await gateFilesBySourceHash(
             files,
-            expensesRef.current || [],
+            hashGateRecords(expensesRef.current || [], batchItemsRef.current),
           );
           if (found.length > 0) {
             pendingParseRef.current = toParse;
             pendingBatchRouteRef.current = null;
+            pendingSingleHashRef.current = true;
             reviewingRef.current = true;
             setHashConflicts(found);
+            setScanState({
+              status: 'idle',
+              message: '',
+              draft: null,
+              token: Date.now(),
+            });
             return;
           }
+          if (!toParse.length) {
+            return;
+          }
+          onOpenForm?.({
+            date: targetDate,
+            dateSource: targetSource,
+            fromForm: pending.fromForm,
+          });
+          setScanDraft(null);
+          setScanState({
+            status: 'loading',
+            message: translate(SCAN_LOADING_KEY),
+            draft: null,
+            token: Date.now(),
+          });
           return await runParse(toParse);
         } catch (err) {
           reviewingRef.current = false;
+          pendingSingleHashRef.current = false;
           const rawMsg = err?.message || String(err);
           notify?.(rawMsg, 'error');
           const shortMsg = shortScanErrorMessage(rawMsg, translate);
@@ -1004,7 +1042,7 @@ export function useReceiptScan({
       try {
         const { toParse, conflicts: found } = await gateFilesBySourceHash(
           files,
-          expensesRef.current || [],
+          hashGateRecords(expensesRef.current || [], batchItemsRef.current),
         );
         if (found.length > 0) {
           pendingParseRef.current = toParse;

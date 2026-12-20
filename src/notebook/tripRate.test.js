@@ -249,7 +249,12 @@ describe('preparePersistedExpense — classic & notebook write compatibility', (
 
     expect(isEdit).toBe(false);
     expect(lastPayment).toBe('card');
-    expect(record.id).toBe(`exp-${now.getTime()}`);
+    expect(record.id).toMatch(new RegExp(`^exp-${now.getTime()}-\\d+$`));
+    const second = preparePersistedExpense(
+      { currency: 'JPY', originalAmount: 2100, store: 'ローソン', date: '2026-10-22', scanned: true },
+      { scanBase, tripCurrency: 'JPY', exchangeRates: { HKD: 1, JPY: 21 }, now },
+    );
+    expect(second.record.id).not.toBe(record.id);
     expect(record.createdAt).toBe('2026-10-22T13:10:00.000Z');
     expect(record.originalAmount).toBe(2100);
     expect(record.hkdAmount).toBe(100);

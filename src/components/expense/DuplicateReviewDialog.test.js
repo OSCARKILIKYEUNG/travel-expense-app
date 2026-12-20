@@ -1,11 +1,15 @@
-import { describe, it, expect } from 'vitest';
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n';
 import DuplicateReviewDialog from './DuplicateReviewDialog';
 
-// Static (SSR) render: the repo has no DOM test env, so this checks initial UI state only.
+afterEach(() => {
+  cleanup();
+});
 const old = { id: 1, date: '2026年10月18日', store: '羅森', items: [{}], originalAmount: 1080, currency: 'JPY', editedAt: 1 };
 const fresh = { id: 10, date: '2026年10月18日', store: '羅森', items: [{}], originalAmount: 1080, currency: 'JPY' };
 
@@ -63,10 +67,102 @@ describe('DuplicateReviewDialog (initial render)', () => {
       })));
     expect(html).toContain('<h2 class="min-w-0 truncate text-xl font-normal text-ink">Possible duplicate receipts found</h2>');
     expect(html).toContain('<p class="text-xs text-ink-soft">');
-    expect(html).toContain('<p class="text-xs text-ink-muted">Closing without choosing');
+    expect(html).toContain('<p class="text-xs text-ink-muted">Closing or cancelling will not save');
     expect(html).toContain(`class="min-w-0 truncate" title="Existing ${longStore}`);
     expect(html).toContain(`class="min-w-0 truncate" title="New scan ${longStore}`);
     expect(html).toContain('class="min-w-0 truncate text-mustard-ink" title="Same date, store, amount and item count"');
     await i18n.changeLanguage('zh-TW');
+  });
+});
+
+function renderDialog(props) {
+  return render(
+    createElement(
+      I18nextProvider,
+      { i18n },
+      createElement(DuplicateReviewDialog, {
+        open: true,
+        onConfirm() {},
+        onClose() {},
+        ...props,
+      }),
+    ),
+  );
+}
+
+describe('DuplicateReviewDialog interactions', () => {
+  it('step 2 Escape returns to step 1 without confirming or closing', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const onConfirm = [];
+    const onClose = [];
+    renderDialog({
+      conflicts: [{ record: fresh, matchId: 1, level: 'strong' }],
+      existing: [old],
+      onConfirm: (decisions) => onConfirm.push(decisions),
+      onClose: () => onClose.push(true),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '取代舊記錄' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認' }));
+    expect(screen.getByText('確定取代舊記錄？')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByText('發現可能重複的單據')).toBeTruthy();
+    expect(screen.queryByText('確定取代舊記錄？')).toBeNull();
+    expect(onConfirm).toEqual([]);
+    expect(onClose).toEqual([]);
+  });
+
+  it('closing step 1 does not confirm decisions', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const onConfirm = [];
+    const onClose = [];
+    renderDialog({
+      conflicts: [{ record: fresh, matchId: 1, level: 'strong' }],
+      existing: [old],
+      onConfirm: (decisions) => onConfirm.push(decisions),
+      onClose: () => onClose.push(true),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '關閉且不儲存' }));
+    expect(onClose).toEqual([true]);
+    expect(onConfirm).toEqual([]);
+    expect(screen.getByText('關閉或取消時，不會儲存可能重複的新記錄。')).toBeTruthy();
+  });
+
+  it('hash-forced conflicts default to keep and show the forced-scan hint', async () => {
+    await i18n.changeLanguage('zh-TW');
+    renderDialog({
+      conflicts: [{ record: fresh, matchId: 1, level: 'strong', sourceHashForced: true }],
+      existing: [old],
+    });
+    const keep = screen.getByRole('button', { name: '兩筆都保留' });
+    expect(keep.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('你已選擇仍然掃描')).toBeTruthy();
+  });
+
+  it('labels same-batch matches as 同批已加入', async () => {
+    await i18n.changeLanguage('zh-TW');
+    renderDialog({
+      conflicts: [{ record: { ...fresh, id: 11 }, matchId: 10, level: 'strong', matchScope: 'batch' }],
+      existing: [{ ...fresh, id: 10 }],
+    });
+    expect(screen.getByText('同批已加入')).toBeTruthy();
+  });
+
+  it('two replace choices for the same matchId keep only one replace and count one old record', async () => {
+    await i18n.changeLanguage('zh-TW');
+    const second = { ...fresh, id: 11 };
+    renderDialog({
+      conflicts: [
+        { record: fresh, matchId: 1, level: 'strong' },
+        { record: second, matchId: 1, level: 'strong' },
+      ],
+      existing: [old],
+    });
+    expect(screen.getByText('同一筆舊記錄只能由一張新掃描取代，其餘會改為略過。')).toBeTruthy();
+    const replaceButtons = screen.getAllByRole('button', { name: '取代舊記錄' });
+    fireEvent.click(replaceButtons[0]);
+    fireEvent.click(replaceButtons[1]);
+    fireEvent.click(screen.getByRole('button', { name: '確認' }));
+    expect(screen.getByText('取代後，1 筆舊記錄會被移除，並由新掃描的記錄取代。')).toBeTruthy();
+    expect(screen.queryByText('取代後，2 筆舊記錄會被移除，並由新掃描的記錄取代。')).toBeNull();
   });
 });

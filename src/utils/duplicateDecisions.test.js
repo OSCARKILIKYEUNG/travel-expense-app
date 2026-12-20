@@ -3,6 +3,7 @@ import {
   applyDuplicateDecisions, createUndoState, isUndoActive, undoReplace, dismissDuplicate, UNDO_TTL_MS,
   reconcileUndoState, duplicateResolutionToastKey,
   createDuplicateReviewState, duplicateReviewReduce, shouldShowReplaceConfirm,
+  uniqueReplaceMatchIds, defaultDuplicateChoice,
 } from './duplicateDecisions';
 import zh from '../locales/zh-TW.json';
 import en from '../locales/en.json';
@@ -23,19 +24,22 @@ describe('applyDuplicateDecisions', () => {
     expect(r.summary).toEqual({ skipped: 1, kept: 0, replaced: 0, pending: 0 });
     expect(r.undoEntries).toEqual([]);
   });
-  it('keep adds new with duplicateOf + duplicateDismissed, old untouched', () => {
+  it('keep adds new with duplicateOf + pair-scoped duplicateDismissedIds, old untouched', () => {
     const r = applyDuplicateDecisions([old], conflicts, { 10: 'keep' });
     expect(r.expenses).toHaveLength(2);
-    expect(r.expenses.find((e) => e.id === 10)).toMatchObject({ duplicateOf: 1, duplicateDismissed: true });
+    expect(r.expenses.find((e) => e.id === 10)).toMatchObject({
+      duplicateOf: 1,
+      duplicateDismissedIds: [1],
+    });
+    expect(r.expenses.find((e) => e.id === 10).duplicateDismissed).toBeUndefined();
     expect(r.expenses.find((e) => e.id === 1)).toBe(old);
   });
-  it('undecided (dialog closed) keeps new, flags duplicateOf without dismissal, deletes nothing', () => {
+  it('undecided (dialog closed) skips conflicting records and deletes nothing', () => {
     const r = applyDuplicateDecisions([old, other], conflicts, {});
-    expect(r.expenses.map((e) => e.id).sort()).toEqual([1, 10, 2]);
-    const added = r.expenses.find((e) => e.id === 10);
-    expect(added.duplicateOf).toBe(1);
-    expect(added.duplicateDismissed).toBeUndefined();
-    expect(r.summary.pending).toBe(1);
+    expect(r.expenses.map((e) => e.id).sort()).toEqual([1, 2]);
+    expect(r.expenses.find((e) => e.id === 10)).toBeUndefined();
+    expect(r.summary.skipped).toBe(1);
+    expect(r.summary.pending).toBe(0);
   });
   it('replace removes exactly the target and adds new, with undo entry', () => {
     const r = applyDuplicateDecisions([old, other], conflicts, { 10: 'replace' });
@@ -54,11 +58,13 @@ describe('applyDuplicateDecisions', () => {
     expect(r.expenses.map((e) => e.id).sort()).toEqual([10, 2]);
     expect(r.summary.kept).toBe(1);
   });
-  it('two receipts replacing same old record: second becomes keep (nothing lost)', () => {
+  it('two receipts replacing same old record: second is skipped without record-wide dismiss', () => {
     const c2 = [...conflicts, { record: rec(11), matchId: 1, level: 'strong' }];
     const r = applyDuplicateDecisions([old], c2, { 10: 'replace', 11: 'replace' });
-    expect(r.summary).toMatchObject({ replaced: 1, kept: 1 });
-    expect(r.expenses.map((e) => e.id).sort()).toEqual([10, 11]);
+    expect(r.summary).toMatchObject({ replaced: 1, skipped: 1, kept: 0 });
+    expect(r.expenses.map((e) => e.id).sort()).toEqual([10]);
+    expect(r.expenses.find((e) => e.id === 11)).toBeUndefined();
+    expect(r.expenses.find((e) => e.id === 10)?.duplicateDismissed).toBeUndefined();
   });
   it('mixed per-receipt choices', () => {
     const c = [
@@ -201,6 +207,29 @@ describe('decide-later toast', () => {
     expect(en.toast.duplicateDecideLater).toBe('Kept the new record and marked it as a possible duplicate');
     expect(zh.toast.duplicateDecideLater).not.toBe(zh.toast.duplicateResolved);
     expect(en.toast.duplicateDecideLater).not.toBe(en.toast.duplicateResolved);
+  });
+});
+
+describe('replace mutual exclusivity and hash-forced defaults', () => {
+  const a = { record: rec(10), matchId: 1, level: 'strong' };
+  const b = { record: rec(11), matchId: 1, level: 'strong' };
+  const existing = [old];
+
+  it('defaults hash-forced conflicts to keep', () => {
+    expect(defaultDuplicateChoice({ sourceHashForced: true })).toBe('keep');
+    expect(defaultDuplicateChoice({})).toBe('skip');
+    const state = createDuplicateReviewState(existing, [{ ...a, sourceHashForced: true }]);
+    expect(state.choices[10]).toBe('keep');
+  });
+
+  it('choosing replace on a second conflict with the same matchId switches the first to skip', () => {
+    let state = createDuplicateReviewState(existing, [a, b]);
+    state = duplicateReviewReduce(state, { type: 'choose', id: 10, choice: 'replace', conflicts: [a, b] });
+    state = duplicateReviewReduce(state, { type: 'choose', id: 11, choice: 'replace', conflicts: [a, b] });
+    expect(state.choices[10]).toBe('skip');
+    expect(state.choices[11]).toBe('replace');
+    expect(state.exclusiveNote).toBe(true);
+    expect(uniqueReplaceMatchIds([a, b], state, existing)).toEqual([1]);
   });
 });
 
