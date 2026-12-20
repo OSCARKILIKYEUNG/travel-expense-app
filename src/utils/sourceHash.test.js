@@ -123,5 +123,7 @@ describe('hash decisions', () => {
       'clean',
       'mid',
     ]);
+    const forced = resolveParseQueue(toParse, rows, { 1: 'scan', 2: 'skip' }).find((row) => row.file.name === 'mid');
+    expect(forced.sourceHashForced).toBe(true);
   });
 });

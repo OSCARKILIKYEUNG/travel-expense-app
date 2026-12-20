@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
 import en from '../locales/en.json';
 import zhTW from '../locales/zh-TW.json';
@@ -28,6 +30,17 @@ import {
   resolveScanRequestTarget as resolveScanRequestTargetDirect,
 } from './scanDateFallback';
 import { preparePersistedExpense } from './tripRate';
+import { parseReceipt } from '../services/AIService';
+import { sha256Hex } from '../utils/sourceHash';
+import { useReceiptScan } from './useReceiptScan';
+
+vi.mock('../services/AIService', async () => {
+  const actual = await vi.importActual('../services/AIService');
+  return {
+    ...actual,
+    parseReceipt: vi.fn(),
+  };
+});
 import {
   SCAN_DATE_FALLBACK_SELECTED_KEY,
   SCAN_DATE_FALLBACK_TODAY_KEY,
@@ -1201,5 +1214,104 @@ describe('scanResultToFormFields — excludeFromSplit', () => {
       { payerDefault: 'Oscar' },
     );
     expect(fresh.excludeFromSplit).toBe(false);
+  });
+});
+
+function scanFile(text, name) {
+  const bytes = new TextEncoder().encode(text);
+  return {
+    name,
+    type: 'image/jpeg',
+    size: bytes.length,
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
+}
+
+function renderScanHook(overrides = {}) {
+  const onOpenForm = vi.fn();
+  const hook = renderHook(() =>
+    useReceiptScan({
+      expenses: overrides.expenses || [],
+      homeCurrencyCode: 'HKD',
+      tripCurrency: 'JPY',
+      exchangeRates: { JPY: 19 },
+      defaultAssignee: '共同',
+      today: '2026-10-22',
+      t: i18n.getFixedT('zh-TW'),
+      onOpenForm,
+      ...overrides,
+    }),
+  );
+  return { ...hook, onOpenForm };
+}
+
+describe('useReceiptScan hash gate order and add-more', () => {
+  beforeEach(() => {
+    parseReceipt.mockReset();
+    parseReceipt.mockResolvedValue({
+      store: '羅森',
+      date: '2026年10月22日',
+      total_amount: 1080,
+      currency: 'JPY',
+      items: [{ name: '飯團', price: 1080 }],
+    });
+  });
+
+  it('single-photo hash skip does not open AddForm', async () => {
+    const file = scanFile('dup-bytes', 'dup.jpg');
+    const hash = await sha256Hex(file);
+    const { result, onOpenForm } = renderScanHook({
+      expenses: [{ id: 1, sourceHash: hash, store: '羅森', date: '2026年10月22日' }],
+    });
+    await act(async () => {
+      await result.current.handleFileChange({ target: { files: [file] } });
+    });
+    expect(result.current.hashConflicts).toHaveLength(1);
+    expect(onOpenForm).not.toHaveBeenCalled();
+    await act(async () => {
+      result.current.closeHashConflicts();
+    });
+    expect(onOpenForm).not.toHaveBeenCalled();
+    expect(parseReceipt).not.toHaveBeenCalled();
+    expect(result.current.scanState.status).toBe('idle');
+  });
+
+  it('single-photo 仍然掃描 opens the form and marks sourceHashForced', async () => {
+    const file = scanFile('dup-bytes', 'dup.jpg');
+    const hash = await sha256Hex(file);
+    const { result, onOpenForm } = renderScanHook({
+      expenses: [{ id: 1, sourceHash: hash, store: '羅森', date: '2026年10月22日' }],
+    });
+    await act(async () => {
+      await result.current.handleFileChange({ target: { files: [file] } });
+    });
+    const index = result.current.hashConflicts[0].index;
+    await act(async () => {
+      result.current.confirmHashConflicts({ [index]: 'scan' });
+    });
+    await waitFor(() => {
+      expect(result.current.scanState.status).toBe('ready');
+    });
+    expect(onOpenForm).toHaveBeenCalled();
+    expect(result.current.scanDraft?.sourceHashForced).toBe(true);
+  });
+
+  it('add-more catches a hash already queued in the current batch', async () => {
+    const first = scanFile('batch-a', 'a.jpg');
+    const second = scanFile('batch-b', 'b.jpg');
+    const copy = scanFile('batch-a', 'a-copy.jpg');
+    const { result } = renderScanHook();
+    await act(async () => {
+      await result.current.handleFileChange({ target: { files: [first, second] } });
+    });
+    await waitFor(() => {
+      expect(result.current.batchItems).toHaveLength(2);
+      expect(result.current.batchItems.every((item) => item.status === 'ready')).toBe(true);
+    });
+    await act(async () => {
+      await result.current.handleFileChange({ target: { files: [copy] } });
+    });
+    expect(result.current.hashConflicts.length).toBeGreaterThan(0);
+    expect(result.current.batchItems).toHaveLength(2);
   });
 });

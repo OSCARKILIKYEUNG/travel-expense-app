@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeDate, normalizeStoreName, storesMatch, compareExpenses, findDuplicateOf,
-  splitBatchByDuplicates, detectDuplicates, isUserEdited,
+  splitBatchByDuplicates, detectDuplicates, isUserEdited, isDuplicatePairDismissed,
 } from './duplicates';
 
 const item = (name, price = 100) => ({ name, price });
@@ -85,8 +85,22 @@ describe('compareExpenses levels', () => {
     const normal = lawson({ id: 2, originalAmount: 500, subtotal: 463, items: [item('x')] });
     expect(compareExpenses(taxFree, normal)).toBeNull();
   });
-  it('unparseable dates only reach weak, never strong', () => {
-    expect(compareExpenses(lawson({ date: 'n/a' }), lawson({ id: 2, date: 'n/a' }))).toBe('weak');
+  it('unparseable dates with matching store and amount prompt as missingDateExact', () => {
+    expect(compareExpenses(lawson({ date: 'n/a' }), lawson({ id: 2, date: 'n/a' }))).toBe('missingDateExact');
+  });
+  it('identical dateless receipts with matching store and amount are missingDateExact', () => {
+    expect(compareExpenses(lawson({ date: '' }), lawson({ id: 2, date: '' }))).toBe('missingDateExact');
+    expect(compareExpenses(lawson({ date: undefined }), lawson({ id: 2, date: null }))).toBe('missingDateExact');
+  });
+  it('dateless receipts with different stores stay unmatched or weak, never prompt-strong', () => {
+    const other = lawson({
+      id: 2,
+      date: '',
+      store: '全家',
+      storeOriginal: 'ファミマ',
+      storeEn: 'FamilyMart',
+    });
+    expect(compareExpenses(lawson({ date: '' }), other)).toBe('weak');
   });
   it('edited record whose amount changed is not matched (acceptable miss)', () => {
     expect(compareExpenses(lawson({ originalAmount: 1000, subtotal: 1000, editedAt: 1 }), lawson({ id: 2 }))).toBeNull();
@@ -117,7 +131,21 @@ describe('findDuplicateOf / splitBatchByDuplicates', () => {
   it('same file twice in one batch is caught', () => {
     const { clean, conflicts } = splitBatchByDuplicates([lawson({ id: 10 }), lawson({ id: 11 })], []);
     expect(clean.map((c) => c.id)).toEqual([10]);
-    expect(conflicts[0]).toMatchObject({ matchId: 10, level: 'strong' });
+    expect(conflicts[0]).toMatchObject({ matchId: 10, level: 'strong', matchScope: 'batch' });
+  });
+  it('missing-date exact store+amount receipts become conflicts instead of clean saves', () => {
+    const existing = [lawson({ id: 1, date: '' })];
+    const dup = lawson({ id: 10, date: '' });
+    const { clean, conflicts } = splitBatchByDuplicates([dup], existing);
+    expect(clean).toEqual([]);
+    expect(conflicts[0]).toMatchObject({ matchId: 1, level: 'missingDateExact' });
+  });
+  it('copies sourceHashForced onto the conflict', () => {
+    const { conflicts } = splitBatchByDuplicates(
+      [lawson({ id: 10, sourceHashForced: true })],
+      [lawson({ id: 1 })],
+    );
+    expect(conflicts[0].sourceHashForced).toBe(true);
   });
   it('does not mutate inputs', () => {
     const existing = Object.freeze([Object.freeze(lawson({ id: 1 }))]);
@@ -138,6 +166,16 @@ describe('detectDuplicates (banner)', () => {
   it('duplicateDismissed on either record clears the pair', () => {
     const m = detectDuplicates([lawson({ id: 1 }), lawson({ id: 2, duplicateDismissed: true })]);
     expect(m.size).toBe(0);
+  });
+  it('pair-scoped duplicateDismissedIds hide only that pair, not a later third duplicate', () => {
+    const kept = lawson({ id: 2, duplicateDismissedIds: [1] });
+    const third = lawson({ id: 3 });
+    const pairOnly = detectDuplicates([lawson({ id: 1 }), kept]);
+    expect(pairOnly.size).toBe(0);
+    const withThird = detectDuplicates([lawson({ id: 1 }), kept, third]);
+    expect(withThird.has(3)).toBe(true);
+    expect(isDuplicatePairDismissed(lawson({ id: 1 }), kept)).toBe(true);
+    expect(isDuplicatePairDismissed(kept, third)).toBe(false);
   });
   it('unrelated records are not flagged', () => {
     expect(detectDuplicates([lawson({ id: 1 }), lawson({ id: 2, date: '2026年10月01日' })]).size).toBe(0);

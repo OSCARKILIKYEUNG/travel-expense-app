@@ -60,6 +60,8 @@ export default function NotebookShell() {
     updateSettlement,
     removeSettlement,
     resolveDuplicateConflicts,
+    replaceUndo,
+    undoLastReplace,
     people,
     setPeople,
     renamePerson,
@@ -199,7 +201,7 @@ export default function NotebookShell() {
   );
 
   const handleSaveExpense = useCallback(
-    (data, { scanBase, keepBatch = false } = {}) => {
+    (data, { scanBase, keepBatch = false, existingExpenses } = {}) => {
       const existing =
         data?.id != null && data.id !== ''
           ? (expenses || []).find((x) => String(x.id) === String(data.id)) || null
@@ -218,7 +220,8 @@ export default function NotebookShell() {
       }
 
       const isScanned = Boolean(!isEdit && (effectiveScanBase || data?.scanned));
-      const routed = routeScannedSave(record, expenses, { isEdit, isScanned });
+      const compareAgainst = Array.isArray(existingExpenses) ? existingExpenses : expenses;
+      const routed = routeScannedSave(record, compareAgainst, { isEdit, isScanned });
       if (!keepBatch) {
         scanner.clearScan();
       }
@@ -403,9 +406,10 @@ export default function NotebookShell() {
 
   const handleSetExcludeFromSplit = useCallback((expenseId, excludeFromSplit) => {
     const flag = excludeFromSplit === true;
+    const editedAt = new Date().toISOString();
     setExpenses((prev) => (prev || []).map((expense) => (
       String(expense?.id) === String(expenseId)
-        ? { ...expense, excludeFromSplit: flag }
+        ? { ...expense, excludeFromSplit: flag, editedAt }
         : expense
     )));
   }, [setExpenses]);
@@ -413,8 +417,11 @@ export default function NotebookShell() {
   const handleAssignExpense = useCallback((expense, nextAssignee) => {
     const expenseId = expense?.id;
     if (expenseId == null || expenseId === '') return;
+    const editedAt = new Date().toISOString();
     setExpenses((prev) => (prev || []).map((row) => (
-      String(row?.id) === String(expenseId) ? assignWholeBill(row, nextAssignee) : row
+      String(row?.id) === String(expenseId)
+        ? { ...assignWholeBill(row, nextAssignee), editedAt }
+        : row
     )));
   }, [setExpenses]);
 
@@ -456,6 +463,9 @@ export default function NotebookShell() {
       exchangeRates={exchangeRates}
       defaultAssignee={defaultAssignee}
       onResolveDuplicateConflicts={resolveDuplicateConflicts}
+      replaceUndo={replaceUndo}
+      onUndoReplace={undoLastReplace}
+      currentTripId={currentTripId}
       actionsRef={notebookActionsRef}
       onSelectTrip={handleSelectTrip}
       onCreateTrip={handleCreateTrip}

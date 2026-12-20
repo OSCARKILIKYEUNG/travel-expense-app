@@ -1,3 +1,4 @@
+import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer } from '../proto/ref/refRules';
 import { scanResultToFormFields } from './useReceiptScan';
 
 export const BATCH_SCAN_CONCURRENCY = 2;
@@ -54,13 +55,14 @@ function paidAmountOf(item) {
  *   id?: string,
  * }} [input]
  */
-export function createBatchItem({ file, hash, index, id } = {}) {
+export function createBatchItem({ file, hash, index, id, sourceHashForced = false } = {}) {
   return {
     id: id || nextBatchItemId(),
     status: 'queued',
     file: file || null,
     fileName: file?.name || 'receipt',
     hash: hash || '',
+    sourceHashForced: Boolean(sourceHashForced),
     index: Number.isInteger(index) ? index : 0,
     thumbnailUrl: safeCreateObjectURL(file),
     draft: null,
@@ -151,6 +153,7 @@ export function buildBatchSavePayload(
     paymentDefault = 'cash',
     defaultAssignee = '共同',
     now = new Date(),
+    people,
   } = {},
 ) {
   if (item?.formData && typeof item.formData === 'object') {
@@ -158,10 +161,16 @@ export function buildBatchSavePayload(
   }
 
   const draft = item?.draft && typeof item.draft === 'object' ? item.draft : {};
+  const newPayerDefault =
+    people !== undefined ? defaultNewExpensePayer(people) : payerDefault;
   const fields = scanResultToFormFields(draft, {
     defaultDate,
     now,
-    payerDefault,
+    currentForm: {
+      payer: newPayerDefault,
+      excludeFromSplit: DEFAULT_NEW_EXCLUDE_FROM_SPLIT,
+    },
+    payerDefault: newPayerDefault,
     paymentDefault,
     defaultAssignee,
   });
@@ -184,6 +193,7 @@ export function buildBatchSavePayload(
   }
   if (draft.receiptType !== undefined) payload.receiptType = draft.receiptType;
   if (draft.sourceHash) payload.sourceHash = draft.sourceHash;
+  if (item?.sourceHashForced || draft.sourceHashForced) payload.sourceHashForced = true;
   return payload;
 }
 

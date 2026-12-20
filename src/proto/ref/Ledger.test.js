@@ -1270,7 +1270,7 @@ describe('joint payer form, ledger filter, and settle tag', () => {
       })),
     );
     expect(screen.queryByTestId('form-payer-共付')).toBeTruthy();
-    expect(screen.getByTestId('form-payer-Oscar').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('form-payer-共付').getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByTestId('form-payer-共付'));
     expect(screen.getByTestId('form-payer-共付').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('form-payer-共付').textContent).toBe('共付');

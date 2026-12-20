@@ -5,11 +5,31 @@
 
 export const UNDO_TTL_MS = 2 * 60 * 1000;
 
+function idsEqual(a, b) {
+  return String(a) === String(b);
+}
+
+function findById(list, id) {
+  return (list || []).find((e) => idsEqual(e?.id, id)) || null;
+}
+
+function mergeDismissedIds(record, matchId) {
+  const prev = Array.isArray(record?.duplicateDismissedIds) ? record.duplicateDismissedIds : [];
+  const next = [];
+  for (const id of prev) {
+    if (!next.some((seen) => idsEqual(seen, id))) next.push(id);
+  }
+  if (matchId != null && matchId !== '' && !next.some((seen) => idsEqual(seen, matchId))) {
+    next.push(matchId);
+  }
+  return next;
+}
+
 /**
  * @param {object[]} expenses current trip expenses
  * @param {Array<{record: object, matchId: number, level: string}>} conflicts
  * @param {Record<string|number, 'skip'|'keep'|'replace'>} decisions keyed by record.id.
- *   Missing = undecided (dialog closed): keep new record, flag with duplicateOf, nothing removed.
+ *   Missing / cancel: skip the conflicting record (do not insert).
  * @returns {{ expenses: object[], summary: {skipped:number, kept:number, replaced:number, pending:number}, undoEntries: Array<{removed: object, addedId: number}> }}
  */
 export function applyDuplicateDecisions(expenses, conflicts, decisions = {}) {
@@ -19,27 +39,34 @@ export function applyDuplicateDecisions(expenses, conflicts, decisions = {}) {
   const replacedTargets = new Set();
 
   for (const { record, matchId } of conflicts) {
-    let choice = decisions[record.id];
+    let choice = decisions[record.id] ?? decisions[String(record.id)];
     if (choice === 'replace') {
-      const target = next.find((e) => e.id === matchId);
-      // Target gone, or already replaced by another receipt in this batch: never lose data, keep both.
-      if (!target || replacedTargets.has(matchId)) choice = 'keep';
+      const alreadyReplaced = [...replacedTargets].some((id) => idsEqual(id, matchId));
+      const target = findById(next, matchId);
+      // Same old record already replaced in this batch: skip the extra replace.
+      // Never stamp record-wide duplicateDismissed on the leftover scan.
+      if (alreadyReplaced) choice = 'skip';
+      // Target gone: keep both rather than lose the new scan.
+      else if (!target) choice = 'keep';
     }
 
-    if (choice === 'skip') {
-      summary.skipped += 1;
-    } else if (choice === 'keep') {
-      next = [{ ...record, duplicateOf: matchId, duplicateDismissed: true }, ...next];
+    if (choice === 'keep') {
+      next = [{
+        ...record,
+        duplicateOf: matchId,
+        duplicateDismissedIds: mergeDismissedIds(record, matchId),
+      }, ...next];
       summary.kept += 1;
     } else if (choice === 'replace') {
-      const target = next.find((e) => e.id === matchId);
+      const target = findById(next, matchId);
       replacedTargets.add(matchId);
       undoEntries.push({ removed: JSON.parse(JSON.stringify(target)), addedId: record.id });
-      next = [record, ...next.filter((e) => e.id !== matchId)];
+      next = [record, ...next.filter((e) => !idsEqual(e.id, matchId))];
       summary.replaced += 1;
+    } else if (choice === 'skip' || choice == null || choice === '') {
+      summary.skipped += 1;
     } else {
-      next = [{ ...record, duplicateOf: matchId }, ...next];
-      summary.pending += 1;
+      summary.skipped += 1;
     }
   }
   return { expenses: next, summary, undoEntries };
@@ -103,28 +130,74 @@ export function duplicateResolutionToastKey(summary = {}) {
   return 'toast.duplicateResolved';
 }
 
+export function defaultDuplicateChoice(conflict) {
+  return conflict?.sourceHashForced ? 'keep' : 'skip';
+}
+
+export function choiceForConflict(state, conflict) {
+  const id = conflict?.record?.id;
+  if (id != null && state?.choices && Object.prototype.hasOwnProperty.call(state.choices, id)) {
+    return state.choices[id];
+  }
+  if (id != null && state?.choices && Object.prototype.hasOwnProperty.call(state.choices, String(id))) {
+    return state.choices[String(id)];
+  }
+  return defaultDuplicateChoice(conflict);
+}
+
 /**
  * Choice step is the only initial screen, including when `existing` holds a
  * user-edited record. editedAt / userEditedPricing must not set confirming.
+ * Hash-forced scans default to keep so Confirm does not discard a paid scan.
  * @param {object[]} [existing] matched records the dialog was given
+ * @param {object[]} [conflicts]
  */
-export function createDuplicateReviewState(existing) {
+export function createDuplicateReviewState(existing, conflicts) {
   const records = Array.isArray(existing) ? existing : [];
   const hasEdited = records.some((record) => Boolean(record?.editedAt || record?.userEditedPricing));
+  const choices = {};
+  for (const conflict of Array.isArray(conflicts) ? conflicts : []) {
+    const id = conflict?.record?.id;
+    if (id == null || id === '') continue;
+    if (conflict?.sourceHashForced) choices[id] = 'keep';
+  }
   if (hasEdited) {
     // BUG-DUP-2: an edited match must not open the confirm step by itself.
-    return { choices: {}, confirming: false };
+    return { choices, confirming: false, exclusiveNote: false };
   }
-  return { choices: {}, confirming: false };
+  return { choices, confirming: false, exclusiveNote: false };
 }
 
 export function duplicateReviewReduce(state, action) {
   const base = state && typeof state === 'object' ? state : createDuplicateReviewState();
-  if (action?.type === 'reset') return createDuplicateReviewState();
+  if (action?.type === 'reset') return createDuplicateReviewState(action.existing, action.conflicts);
   if (action?.type === 'choose') {
+    const choices = { ...base.choices, [action.id]: action.choice };
+    let exclusiveNote = Boolean(base.exclusiveNote);
+    if (action.choice === 'replace' && Array.isArray(action.conflicts)) {
+      const current = action.conflicts.find((row) => idsEqual(row?.record?.id, action.id));
+      const matchId = current?.matchId;
+      if (matchId != null) {
+        for (const other of action.conflicts) {
+          const otherId = other?.record?.id;
+          if (otherId == null || idsEqual(otherId, action.id)) continue;
+          if (!idsEqual(other.matchId, matchId)) continue;
+          const otherChoice = Object.prototype.hasOwnProperty.call(choices, otherId)
+            ? choices[otherId]
+            : Object.prototype.hasOwnProperty.call(choices, String(otherId))
+              ? choices[String(otherId)]
+              : defaultDuplicateChoice(other);
+          if (otherChoice === 'replace') {
+            choices[otherId] = 'skip';
+            exclusiveNote = true;
+          }
+        }
+      }
+    }
     return {
-      choices: { ...base.choices, [action.id]: action.choice },
+      choices,
       confirming: false,
+      exclusiveNote,
     };
   }
   if (action?.type === 'back') return { ...base, confirming: false };
@@ -133,6 +206,23 @@ export function duplicateReviewReduce(state, action) {
     return { ...base, confirming: false };
   }
   return base;
+}
+
+/** Unique existing records that would be removed by the current replace choices. */
+export function uniqueReplaceMatchIds(conflicts, state, existing) {
+  const byId = new Set((existing || []).map((row) => String(row?.id)));
+  const seen = new Set();
+  const ids = [];
+  for (const conflict of conflicts || []) {
+    if (choiceForConflict(state, conflict) !== 'replace') continue;
+    const matchId = conflict?.matchId;
+    if (matchId == null || !byId.has(String(matchId))) continue;
+    const key = String(matchId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ids.push(matchId);
+  }
+  return ids;
 }
 
 /** Confirm step opens only after 取代舊記錄 was chosen and 確認 pressed, and the count is non-zero. */

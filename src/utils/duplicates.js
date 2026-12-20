@@ -19,7 +19,13 @@ const STORE_ALIASES = [
 ];
 
 /** Level ranking, higher = stronger. */
-export const MATCH_RANK = { weak: 1, likely: 2, strong: 3 };
+export const MATCH_RANK = { weak: 1, likely: 2, strong: 3, missingDateExact: 3 };
+
+const PROMPT_LEVELS = new Set(['strong', 'likely', 'missingDateExact']);
+
+export function isPromptDuplicateLevel(level) {
+  return PROMPT_LEVELS.has(level);
+}
 
 /**
  * Normalize AI / locale date strings to YYYY-MM-DD. Unparseable -> null.
@@ -132,24 +138,29 @@ function sameCurrency(a, b) {
  * Compare two records.
  * strong: date + currency + amount + store + item count
  * likely: same but item count differs
+ * missingDateExact: both dates missing/unparseable, matching store + amount
  * weak:   same raw/normalized date + item count + rounded amount (legacy banner rule)
- * @returns {'strong'|'likely'|'weak'|null}
+ * @returns {'strong'|'likely'|'weak'|'missingDateExact'|null}
  */
 export function compareExpenses(a, b) {
   if (!a || !b || !sameCurrency(a, b)) return null;
   const da = normalizeDate(a.date);
   const db = normalizeDate(b.date);
-  const sameDate = da && db ? da === db : String(a.date ?? '') === String(b.date ?? '');
-  if (!sameDate) return null;
+  const dateKnown = Boolean(da && db);
+  const bothDatesMissing = !da && !db;
+  const sameDate = dateKnown ? da === db : String(a.date ?? '') === String(b.date ?? '');
+  if (!sameDate && !bothDatesMissing) return null;
 
   const countA = a.items?.length || 0;
   const countB = b.items?.length || 0;
-  const dateKnown = Boolean(da && db);
 
   if (dateKnown && storesMatch(a, b) && amountsMatch(a, b)) {
     return countA === countB ? 'strong' : 'likely';
   }
-  if (countA === countB && Math.round(num(a.originalAmount)) === Math.round(num(b.originalAmount))) {
+  if (bothDatesMissing && storesMatch(a, b) && amountsMatch(a, b)) {
+    return 'missingDateExact';
+  }
+  if (sameDate && countA === countB && Math.round(num(a.originalAmount)) === Math.round(num(b.originalAmount))) {
     return 'weak';
   }
   return null;
@@ -174,17 +185,22 @@ export function findDuplicateOf(candidate, existing) {
 
 /**
  * Split freshly parsed records into clean ones (add immediately) and conflicts (need review).
- * Only strong/likely prompt. Weak matches stay clean and rely on the banner.
+ * strong / likely / missingDateExact prompt. Weak matches stay clean and rely on the banner.
  * Each record is compared with existing (current trip) + earlier clean records of the same batch.
- * @returns {{ clean: object[], conflicts: Array<{ record: object, matchId: number, level: string }> }}
+ * Conflicts whose match is an earlier item from the same batch carry matchScope: 'batch'.
+ * @returns {{ clean: object[], conflicts: Array<{ record: object, matchId: number, level: string, matchScope?: string, sourceHashForced?: boolean }> }}
  */
 export function splitBatchByDuplicates(parsed, existing) {
   const clean = [];
   const conflicts = [];
+  const existingIds = new Set((existing || []).map((row) => String(row?.id)));
   for (const record of parsed) {
     const { match, level } = findDuplicateOf(record, [...(existing || []), ...clean]);
-    if (match && (level === 'strong' || level === 'likely')) {
-      conflicts.push({ record, matchId: match.id, level });
+    if (match && isPromptDuplicateLevel(level)) {
+      const conflict = { record, matchId: match.id, level };
+      if (!existingIds.has(String(match.id))) conflict.matchScope = 'batch';
+      if (record?.sourceHashForced) conflict.sourceHashForced = true;
+      conflicts.push(conflict);
     } else {
       clean.push(record);
     }
@@ -197,9 +213,27 @@ export function isUserEdited(expense) {
   return Boolean(expense?.editedAt || expense?.userEditedPricing);
 }
 
+function dismissedIdsOf(expense) {
+  return Array.isArray(expense?.duplicateDismissedIds) ? expense.duplicateDismissedIds : [];
+}
+
+function idsEqual(a, b) {
+  return String(a) === String(b);
+}
+
+/** True when this pair was dismissed, including legacy record-wide duplicateDismissed. */
+export function isDuplicatePairDismissed(a, b) {
+  if (!a || !b) return false;
+  if (a.duplicateDismissed || b.duplicateDismissed) return true;
+  if (dismissedIdsOf(a).some((id) => idsEqual(id, b.id))) return true;
+  if (dismissedIdsOf(b).some((id) => idsEqual(id, a.id))) return true;
+  return false;
+}
+
 /**
  * Banner detection. Returns Map<id, { ofId, level }> (Map#has works like the old Set).
- * Pairs where either record has duplicateDismissed are ignored, so one tap on 「不是重複」 clears the pair.
+ * Legacy duplicateDismissed on either record still clears every pair for that record.
+ * Pair-scoped duplicateDismissedIds only hide the listed match, so a later 3rd duplicate still flags.
  */
 export function detectDuplicates(expenses) {
   const flagged = new Map();
@@ -208,7 +242,7 @@ export function detectDuplicates(expenses) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i];
       const b = list[j];
-      if (a.duplicateDismissed || b.duplicateDismissed) continue;
+      if (isDuplicatePairDismissed(a, b)) continue;
       const level = compareExpenses(a, b);
       if (!level) continue;
       if (!flagged.has(a.id)) flagged.set(a.id, { ofId: b.id, level });

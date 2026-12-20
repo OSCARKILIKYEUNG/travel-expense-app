@@ -10,6 +10,14 @@ import { getAccountingCode, getTripCurrencyCode } from '../utils/tripMoney';
  */
 export const DEFAULT_REF_RATE = 0.0526;
 
+let persistedExpenseSeq = 0;
+
+/** Unique persisted id: prefix-ts-n so same-millisecond batch saves never collide. */
+export function nextPersistedExpenseId(ts = Date.now(), prefix = 'exp') {
+  persistedExpenseSeq += 1;
+  return `${prefix}-${ts}-${persistedExpenseSeq}`;
+}
+
 /**
  * Default empty day entry shape for `trip.days[iso]`.
  */
@@ -173,7 +181,7 @@ export function preparePersistedExpense(
       ? existing.id
       : hasId
         ? input.id
-        : `exp-${ts}`;
+        : nextPersistedExpenseId(ts, 'exp');
 
   const rawDateInput = input.date !== undefined ? input.date : mergeBase?.date;
   const isoDate = rawDateInput ? normalizeDate(rawDateInput) || '' : '';
@@ -220,6 +228,9 @@ export function preparePersistedExpense(
   }
   if ('scanFallbackDate' in record) {
     delete record.scanFallbackDate;
+  }
+  if (input.sourceHashForced || scanBase?.sourceHashForced) {
+    record.sourceHashForced = true;
   }
 
   const lastPayment =

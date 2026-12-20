@@ -1,6 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n';
 import { parseReceipt, buildExpenseFromAI } from '../../services/AIService';
@@ -8,6 +10,43 @@ import { sha256Hex, resolveParseQueue } from '../../utils/sourceHash';
 import { gateFilesBySourceHash, parseQueuedReceipts } from './uploadBatch';
 import HashDuplicateDialog from './HashDuplicateDialog';
 import { useReceiptScan } from '../../notebook/useReceiptScan';
+import { splitBatchByDuplicates } from '../../utils/duplicates';
+import UploadArea from './UploadArea';
+
+const resolveDuplicateConflicts = vi.fn();
+const addExpenses = vi.fn();
+const notify = vi.fn();
+
+vi.mock('../../store/AppContext', () => ({
+  useApp: () => ({
+    exchangeRates: { JPY: 1 },
+    addExpenses,
+    expenses: [
+      {
+        id: 1,
+        store: '羅森',
+        date: '2026年10月18日',
+        originalAmount: 1080,
+        currency: 'JPY',
+        items: [{ name: '飯團', price: 1080 }],
+        sourceHash: '',
+      },
+    ],
+    resolveDuplicateConflicts,
+    notify,
+    tripCurrency: 'JPY',
+    defaultAssignee: '共同',
+    homeCurrencyCode: 'HKD',
+    settings: {},
+    planView: { uploadBlocked: false },
+    applyBillingSnapshot: vi.fn(),
+    refreshBilling: vi.fn(),
+  }),
+}));
+
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({ session: { access_token: 'token' } }),
+}));
 
 vi.mock('../../services/AIService', async () => {
   const actual = await vi.importActual('../../services/AIService');
@@ -30,7 +69,13 @@ const deps = {
 };
 
 function fileFrom(text, name) {
-  return new File([new TextEncoder().encode(text)], name, { type: 'image/jpeg' });
+  const bytes = new TextEncoder().encode(text);
+  return {
+    name,
+    type: 'image/jpeg',
+    size: bytes.length,
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
 }
 
 const parsed = {
@@ -219,5 +264,71 @@ describe('HashDuplicateDialog', () => {
       onClose() {},
     }));
     expect(html).toBe('');
+  });
+});
+
+describe('UploadArea duplicate review close and batch labels', () => {
+  afterEach(() => {
+    cleanup();
+    resolveDuplicateConflicts.mockReset();
+    addExpenses.mockReset();
+  });
+
+  it('internal batch duplicates are labelled as added in this batch', () => {
+    const first = {
+      id: 10,
+      store: '羅森',
+      date: '2026年10月18日',
+      originalAmount: 1080,
+      currency: 'JPY',
+      items: [{ name: '飯團', price: 1080 }],
+    };
+    const second = { ...first, id: 11 };
+    const { clean, conflicts } = splitBatchByDuplicates([first, second], []);
+    expect(clean.map((row) => row.id)).toEqual([10]);
+    expect(conflicts[0]).toMatchObject({ matchId: 10, matchScope: 'batch' });
+  });
+
+  it('closing DuplicateReviewDialog does not resolve or insert conflicts', async () => {
+    await i18n.changeLanguage('zh-TW');
+    parseReceipt.mockResolvedValue(parsed);
+    render(createElement(I18nextProvider, { i18n }, createElement(UploadArea)));
+    const input = document.getElementById('receipt-upload');
+    const file = fileFrom('classic-dup', 'dup.jpg');
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByText('發現可能重複的單據')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '關閉且不儲存' }));
+    await waitFor(() => {
+      expect(screen.queryByText('發現可能重複的單據')).toBeNull();
+    });
+    expect(resolveDuplicateConflicts).not.toHaveBeenCalled();
+  });
+
+  it('仍然掃描 marks the later content conflict as sourceHashForced', async () => {
+    await i18n.changeLanguage('zh-TW');
+    parseReceipt.mockResolvedValue(parsed);
+    const file = fileFrom('same-classic', 'again.jpg');
+    const hash = await sha256Hex(file);
+    // Re-render path uses mocked expenses without this hash, so drive the helper instead:
+    const gated = await gateFilesBySourceHash(
+      [file],
+      [{ id: 1, sourceHash: hash, store: '羅森', date: '2026年10月18日' }],
+    );
+    const queue = resolveParseQueue(gated.toParse, gated.conflicts, {
+      [gated.conflicts[0].index]: 'scan',
+    });
+    const outcome = await parseQueuedReceipts(queue, deps);
+    expect(outcome.results[0].sourceHashForced).toBe(true);
+    const { conflicts } = splitBatchByDuplicates(outcome.results, [
+      {
+        id: 1,
+        store: '羅森',
+        date: '2026年10月18日',
+        originalAmount: 1080,
+        currency: 'JPY',
+        items: [{ name: '飯團' }],
+      },
+    ]);
+    expect(conflicts[0].sourceHashForced).toBe(true);
   });
 });

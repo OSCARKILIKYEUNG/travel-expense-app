@@ -10,7 +10,7 @@ import {
   parseRoute,
   zhDate,
 } from './refLogic';
-import { isJointPayer } from './refShares';
+import { isJointPayer, JOINT_PAYER, settlementParticipants } from './refShares';
 
 /** Check whether a string is a real calendar YYYY-MM-DD date. */
 export function isValidISODate(str) {
@@ -56,6 +56,20 @@ export function defaultPayer(people) {
     return name && name !== '共同' && !isJointPayer(name);
   });
   return found ? String(found).trim() : '';
+}
+
+/** New expenses default to 不用分帳. Existing saved expenses keep their stored flag. */
+export const DEFAULT_NEW_EXCLUDE_FROM_SPLIT = true;
+
+/**
+ * Default payer for a NEW expense.
+ * Multi-person trips (>= 2 settlement participants) default to 共付.
+ * Single-person trips keep `defaultPayer` because the form does not offer 共付.
+ * Does not replace `defaultPayer`, which remains the person-removal and edit fallback.
+ */
+export function defaultNewExpensePayer(people) {
+  if (settlementParticipants(people).length >= 2) return JOINT_PAYER;
+  return defaultPayer(people);
 }
 
 /** True for bucket names that cannot be members: 共同 and 共付. */

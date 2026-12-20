@@ -10,6 +10,7 @@ import DuplicateReviewDialog from './DuplicateReviewDialog';
 import HashDuplicateDialog from './HashDuplicateDialog';
 import { gateFilesBySourceHash, parseQueuedReceipts } from './uploadBatch';
 import { isUploadBlocked } from '../../utils/planView';
+import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer } from '../../proto/ref/refRules';
 import PlanStatus from '../billing/PlanStatus';
 import { ImageIcon, RefreshCw } from '../ui/Icons';
 
@@ -20,6 +21,7 @@ export default function UploadArea() {
     exchangeRates,
     addExpenses,
     expenses,
+    people,
     resolveDuplicateConflicts,
     notify,
     tripCurrency,
@@ -38,6 +40,7 @@ export default function UploadArea() {
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const ref = useRef(null);
   const [conflicts, setConflicts] = useState([]);
+  const [conflictExisting, setConflictExisting] = useState([]);
   const [hashConflicts, setHashConflicts] = useState([]);
   const expensesRef = useRef(expenses);
   expensesRef.current = expenses;
@@ -66,9 +69,22 @@ export default function UploadArea() {
   const commitParsed = (results, lastError, totalLabel) => {
     if (results.length > 0) {
       // Compare against the current trip (and earlier receipts in this batch). Non-duplicates are added now.
-      const { clean, conflicts: found } = splitBatchByDuplicates(results, expensesRef.current);
+      const stamped = results.map((expense) => {
+        const next = { ...expense };
+        if (!String(next.payer ?? '').trim()) {
+          next.payer = defaultNewExpensePayer(people);
+        }
+        if (!Object.prototype.hasOwnProperty.call(next, 'excludeFromSplit')) {
+          next.excludeFromSplit = DEFAULT_NEW_EXCLUDE_FROM_SPLIT;
+        }
+        return next;
+      });
+      const { clean, conflicts: found } = splitBatchByDuplicates(stamped, expensesRef.current);
       if (clean.length > 0) addExpenses(clean);
-      if (found.length > 0) setConflicts(found);
+      if (found.length > 0) {
+        setConflictExisting([...(expensesRef.current || []), ...clean]);
+        setConflicts(found);
+      }
       setStep(t('upload.success', { ok: results.length, total: totalLabel }));
       setTimeout(() => { setLoading(false); setStep(''); }, 1500);
     } else if (lastError) {
@@ -151,9 +167,16 @@ export default function UploadArea() {
       <DuplicateReviewDialog
         open={conflicts.length > 0}
         conflicts={conflicts}
-        existing={expenses}
-        onConfirm={(decisions) => { resolveDuplicateConflicts(conflicts, decisions); setConflicts([]); }}
-        onClose={() => { resolveDuplicateConflicts(conflicts, {}); setConflicts([]); }}
+        existing={conflictExisting.length > 0 ? conflictExisting : expenses}
+        onConfirm={(decisions) => {
+          resolveDuplicateConflicts(conflicts, decisions);
+          setConflicts([]);
+          setConflictExisting([]);
+        }}
+        onClose={() => {
+          setConflicts([]);
+          setConflictExisting([]);
+        }}
       />
       <PlanStatus variant="compact" />
       <input type="file" accept="image/*" multiple ref={ref} onChange={handleFiles} className="hidden" id="receipt-upload" />
