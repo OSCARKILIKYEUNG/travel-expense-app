@@ -16,7 +16,7 @@ import { readIncludedTaxDisplayAmount } from './paidAmountFormula';
 import ReceiptItemsDisclosure from './ReceiptItemsDisclosure';
 import { clearDraftAssignees, commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
 import { resolveReceiptItemSource } from './receiptItemsDisplay';
-import { defaultPayer, defaultTime, saveBlockReason } from './refRules';
+import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer, defaultPayer, defaultTime, saveBlockReason } from './refRules';
 import { isJointPayer, JOINT_PAYER } from './refShares';
 import SpendAssignControl from './SpendAssignControl';
 
@@ -66,6 +66,7 @@ export default function AddForm({
   const { t, i18n: activeI18n } = useTranslation();
   const defaultAssignee = people.includes('共同') ? '共同' : people[0] || '共同';
   const resolvedPayerDefault = payerDefault !== undefined ? payerDefault : defaultPayer(people);
+  const newExpensePayerDefault = defaultNewExpensePayer(people);
   const resolvedPaymentDefault = paymentDefault || 'cash';
   const payers = people.filter((p) => p && p !== '共同' && !isJointPayer(p));
   const hasExternalScanner = typeof onRequestScan === 'function';
@@ -87,7 +88,7 @@ export default function AddForm({
         time: restoredForm.time || restoredForm.receiptTime || '',
         payer: isJointPayer(restoredForm.payer)
           ? JOINT_PAYER
-          : restoredForm.payer || resolvedPayerDefault,
+          : restoredForm.payer || newExpensePayerDefault,
         payment: restoredForm.payment || resolvedPaymentDefault,
         amount: amountSource !== undefined && amountSource !== null ? String(amountSource) : '',
         currency: restoredForm.currency || 'JPY',
@@ -99,7 +100,9 @@ export default function AddForm({
         taxRefund: restoredForm.taxRefund ? String(restoredForm.taxRefund) : '',
         discount: restoredForm.discount ? String(restoredForm.discount) : '',
         note: restoredForm.note || '',
-        excludeFromSplit: restoredForm.excludeFromSplit === true,
+        excludeFromSplit: Object.prototype.hasOwnProperty.call(restoredForm, 'excludeFromSplit')
+          ? restoredForm.excludeFromSplit === true
+          : DEFAULT_NEW_EXCLUDE_FROM_SPLIT,
         scanned: true,
       };
     }
@@ -126,7 +129,7 @@ export default function AddForm({
       store: '',
       date: defaultDate || '',
       time: defaultTime(now),
-      payer: resolvedPayerDefault,
+      payer: newExpensePayerDefault,
       payment: resolvedPaymentDefault,
       place: '',
       category: '飲食',
@@ -137,14 +140,14 @@ export default function AddForm({
       discount: '',
       note: '',
       scanned: false,
-      excludeFromSplit: false,
+      excludeFromSplit: DEFAULT_NEW_EXCLUDE_FROM_SPLIT,
     };
     if (activeDraft) {
       return scanResultToFormFields(activeDraft, {
         defaultDate,
         now,
         currentForm: baseForm,
-        payerDefault: resolvedPayerDefault,
+        payerDefault: newExpensePayerDefault,
         paymentDefault: resolvedPaymentDefault,
         defaultAssignee,
       });
@@ -248,7 +251,7 @@ export default function AddForm({
         defaultDate,
         now,
         currentForm: prev,
-        payerDefault: resolvedPayerDefault,
+        payerDefault: newExpensePayerDefault,
         paymentDefault: resolvedPaymentDefault,
         defaultAssignee,
       }),
@@ -259,7 +262,7 @@ export default function AddForm({
     initial,
     defaultDate,
     now,
-    resolvedPayerDefault,
+    newExpensePayerDefault,
     resolvedPaymentDefault,
     defaultAssignee,
   ]);

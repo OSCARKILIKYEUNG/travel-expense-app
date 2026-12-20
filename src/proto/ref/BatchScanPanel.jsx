@@ -4,7 +4,7 @@ import { getBatchSummary, getSaveableBatchItems } from '../../notebook/batchScan
 import { formatNumber } from '../../utils/currency';
 import { normalizeDate } from '../../utils/duplicates';
 import { Icon } from './parts';
-import { defaultPayer } from './refRules';
+import { defaultNewExpensePayer } from './refRules';
 import { isJointPayer } from './refShares';
 
 const COMPACT_CURRENCY_PREFIX = {
@@ -59,7 +59,7 @@ function resolvePayerText(item, people, t) {
   const raw = String(item?.formData?.payer ?? item?.draft?.payer ?? '').trim();
   if (isJointPayer(raw)) return t('notebook.addForm.jointPayer');
   if (raw && raw !== '共同') return raw;
-  const fallback = defaultPayer(Array.isArray(people) ? people : []);
+  const fallback = defaultNewExpensePayer(Array.isArray(people) ? people : []);
   return fallback && fallback !== '共同' ? fallback : '';
 }
 

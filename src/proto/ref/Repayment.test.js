@@ -786,6 +786,8 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     );
     const toggle = screen.getByTestId('exclude-from-split-toggle');
     expect(toggle.textContent).toBe('不用分帳');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
@@ -808,7 +810,8 @@ describe('PR-repay-2: Settlement repayment UI', () => {
         }),
       ),
     );
-    expect(screen.queryByTestId('exclude-from-split-toggle')).toBeNull();
+    const soloToggle = screen.getByTestId('exclude-from-split-toggle');
+    expect(soloToggle.getAttribute('aria-pressed')).toBe('true');
     solo.unmount();
 
     const trip = createTwoPersonTrip({

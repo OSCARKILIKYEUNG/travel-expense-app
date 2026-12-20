@@ -1,3 +1,4 @@
+import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer } from '../proto/ref/refRules';
 import { scanResultToFormFields } from './useReceiptScan';
 
 export const BATCH_SCAN_CONCURRENCY = 2;
@@ -152,6 +153,7 @@ export function buildBatchSavePayload(
     paymentDefault = 'cash',
     defaultAssignee = '共同',
     now = new Date(),
+    people,
   } = {},
 ) {
   if (item?.formData && typeof item.formData === 'object') {
@@ -159,10 +161,16 @@ export function buildBatchSavePayload(
   }
 
   const draft = item?.draft && typeof item.draft === 'object' ? item.draft : {};
+  const newPayerDefault =
+    people !== undefined ? defaultNewExpensePayer(people) : payerDefault;
   const fields = scanResultToFormFields(draft, {
     defaultDate,
     now,
-    payerDefault,
+    currentForm: {
+      payer: newPayerDefault,
+      excludeFromSplit: DEFAULT_NEW_EXCLUDE_FROM_SPLIT,
+    },
+    payerDefault: newPayerDefault,
     paymentDefault,
     defaultAssignee,
   });
