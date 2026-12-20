@@ -14,6 +14,7 @@ import {
   UNDO_TOAST_DURATION_MS,
   applyUndo,
   defaultExpenseDate,
+  defaultNewExpensePayer,
   defaultPayer,
   defaultPayment,
   isValidISODate,
@@ -1209,9 +1210,10 @@ export default function NotebookApp({
       for (const item of saveable) {
         const payload = buildBatchSavePayload(item, {
           defaultDate,
-          payerDefault: defaultPayer(people),
+          payerDefault: defaultNewExpensePayer(people),
           paymentDefault: defaultPayment(trip),
           defaultAssignee,
+          people,
         });
         const res = saveExpense(payload, {
           scanBase: item.draft,

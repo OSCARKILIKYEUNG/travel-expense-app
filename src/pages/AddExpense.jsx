@@ -6,6 +6,7 @@ import { getSelectableExpenseCategories } from '../utils/expenseCategories';
 import { todayISO, formatDateToDisplay } from '../utils/date';
 import { ArrowLeft, Check } from '../components/ui/Icons';
 import ExpenseFormPricingSection from '../components/expense/ExpenseFormPricingSection';
+import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer } from '../proto/ref/refRules';
 
 export default function AddExpense() {
   const { t } = useTranslation();
@@ -54,6 +55,8 @@ export default function AddExpense() {
       hkdAmount: rate > 0 ? amount / rate : amount,
       rate,
       assignedTo: form.assignedTo,
+      payer: defaultNewExpensePayer(people),
+      excludeFromSplit: DEFAULT_NEW_EXCLUDE_FROM_SPLIT,
       items: form.items || [],
       ...(form.receiptTaxExemptionAmount != null && form.receiptTaxExemptionAmount > 0
         ? { receiptTaxExemptionAmount: form.receiptTaxExemptionAmount }

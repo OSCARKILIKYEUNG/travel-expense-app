@@ -10,6 +10,7 @@ import DuplicateReviewDialog from './DuplicateReviewDialog';
 import HashDuplicateDialog from './HashDuplicateDialog';
 import { gateFilesBySourceHash, parseQueuedReceipts } from './uploadBatch';
 import { isUploadBlocked } from '../../utils/planView';
+import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer } from '../../proto/ref/refRules';
 import PlanStatus from '../billing/PlanStatus';
 import { ImageIcon, RefreshCw } from '../ui/Icons';
 
@@ -20,6 +21,7 @@ export default function UploadArea() {
     exchangeRates,
     addExpenses,
     expenses,
+    people,
     resolveDuplicateConflicts,
     notify,
     tripCurrency,
@@ -66,7 +68,17 @@ export default function UploadArea() {
   const commitParsed = (results, lastError, totalLabel) => {
     if (results.length > 0) {
       // Compare against the current trip (and earlier receipts in this batch). Non-duplicates are added now.
-      const { clean, conflicts: found } = splitBatchByDuplicates(results, expensesRef.current);
+      const stamped = results.map((expense) => {
+        const next = { ...expense };
+        if (!String(next.payer ?? '').trim()) {
+          next.payer = defaultNewExpensePayer(people);
+        }
+        if (!Object.prototype.hasOwnProperty.call(next, 'excludeFromSplit')) {
+          next.excludeFromSplit = DEFAULT_NEW_EXCLUDE_FROM_SPLIT;
+        }
+        return next;
+      });
+      const { clean, conflicts: found } = splitBatchByDuplicates(stamped, expensesRef.current);
       if (clean.length > 0) addExpenses(clean);
       if (found.length > 0) setConflicts(found);
       setStep(t('upload.success', { ok: results.length, total: totalLabel }));
