@@ -1,3 +1,5 @@
+import { formatAccountingAmount } from '../../utils/currency';
+import { resolveTripAccountingCurrency } from './refRepayment';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
@@ -23,7 +25,6 @@ import ExpenseCard, { Chip, ChipRow } from './ExpenseCard';
 import {
   dayExpenses,
   dayStats,
-  fmtHKD,
   formatNotebookDate,
   matchesPerson,
   personCounts,
@@ -1478,7 +1479,7 @@ function DayExpenses({
           </div>
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
-              {fmtHKD(stats.total)}
+              {formatAccountingAmount(stats.total, resolveTripAccountingCurrency(trip))}
             </span>
             <span className="whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted">
               {t('notebook.day.countBeside', { count: stats.count })}
@@ -1533,6 +1534,7 @@ function DayExpenses({
           <ExpenseCard
             key={e.id}
             expense={e}
+            accountingCurrency={resolveTripAccountingCurrency(trip)}
             highlighted={e.id === highlightId}
             stickerPop={isStickerTarget(e.id, stickerId)}
             onStickerPlayed={onStickerPlayed}

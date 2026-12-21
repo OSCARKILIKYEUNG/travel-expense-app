@@ -41,7 +41,7 @@ const CATEGORY_WASH_SHAPE = {
 /**
  * Add / edit expense form:
  * - Scan banner at top (add only)
- * - Amount card first: paid amount, compact tax/subtotal/refund/discount/formula, then receipt lines, then payer/payment
+ * - Amount and core details first; receipt accounting and adjustments grouped below payment.
  * - 基本資料 (店舖, 日期 + 時間, 地點, 類別貼紙 + 花費歸屬, 進階 note)
  * - In-flow save bar sits at the bottom of the form content above BottomNav so no field is ever covered.
  */
@@ -155,6 +155,10 @@ export default function AddForm({
     return baseForm;
   });
   const [advanced, setAdvanced] = useState(false);
+  const [pricingOpen, setPricingOpen] = useState(Boolean(initial || activeDraft || restoredForm));
+  useEffect(() => {
+    if (activeDraft) setPricingOpen(true);
+  }, [activeDraft]);
   const [demoScanned, setDemoScanned] = useState(() => Boolean(startScan && !hasExternalScanner));
   const itemInitial = restoredForm
     ? {
@@ -633,198 +637,9 @@ export default function AddForm({
           </div>
         </div>
 
-        <div className="grid min-w-0 grid-cols-2 gap-2">
-          <div className="min-w-0">
-            <label htmlFor="ref-subtotal" className={label}>
-              {subtotalLabel}
-            </label>
-            <input
-              id="ref-subtotal"
-              type="number"
-              value={f.subtotal}
-              onChange={set('subtotal')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="ref-tax" className={label}>
-              {t('notebook.addForm.taxLabel')}
-            </label>
-            <input
-              id="ref-tax"
-              type="number"
-              value={f.tax}
-              onChange={set('tax')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="ref-refund" className={label}>
-              {t('notebook.addForm.taxRefundLabel')}
-            </label>
-            <input
-              id="ref-refund"
-              type="number"
-              value={f.taxRefund}
-              onChange={set('taxRefund')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="ref-discount" className={label}>
-              {t('notebook.addForm.discountLabel')}
-            </label>
-            <input
-              id="ref-discount"
-              type="number"
-              value={f.discount}
-              onChange={set('discount')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-        </div>
-
-        <IncludedTaxSection
-          key={`included:${taxIdentity}`}
-          draft={taxDraft}
-          currency={f.currency}
-          errors={taxErrors}
-          revealToken={taxReveal}
-          onChange={(draft) => {
-            setTaxBundle((current) => ({ ...current, identity: taxIdentity, draft }));
-            setTaxErrors((existing) => (existing.length ? commitIncludedTaxDraft(draft).errors : existing));
-          }}
-          nextRowKey={() => {
-            taxRowSeq.current += 1;
-            return `included-tax-new-${taxRowSeq.current}`;
-          }}
-          composingRef={composingRef}
-        />
-
-        <PaidAmountFormula
-          surface={initial ? 'edit' : activeDraft ? 'scan' : 'advanced'}
-          {...paidFormula}
-        />
-
-        <ReceiptItemsDisclosure
-          key={itemSource.identity}
-          items={itemSource.items}
-          currency={itemSource.currency}
-          scanned={itemSource.scanned}
-          identity={itemSource.identity}
-          editable={editableItems}
-          drafts={activeItemDrafts}
-          onDraftsChange={onDraftsChange}
-          nextRowKey={nextRowKey}
-          errors={itemErrors}
-          revealToken={itemReveal}
-          composingRef={composingRef}
-          people={people}
-          billAssignedTo={f.assignedTo}
-        />
-
-        {(payers.length > 0 || isJointPayer(f.payer)) && (
-          <div className="flex min-w-0 items-center justify-between gap-2 pt-0.5">
-            <span className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink-soft">
-              {t('notebook.addForm.payerLabel')}
-            </span>
-            <div
-              className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              role="group"
-              aria-label={t('notebook.addForm.payerLabel')}
-            >
-              {payers.map((name) => {
-                const active = f.payer === name;
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    data-testid={`form-payer-${name}`}
-                    aria-pressed={active}
-                    onClick={() => setF((s) => ({ ...s, payer: name }))}
-                    className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
-                      active
-                        ? 'border-ink-soft bg-tape-navy text-paper'
-                        : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
-                    }`}
-                  >
-                    {name}
-                  </button>
-                );
-              })}
-              {(payers.length >= 2 || isJointPayer(f.payer)) && (
-                <button
-                  type="button"
-                  data-testid={`form-payer-${JOINT_PAYER}`}
-                  aria-pressed={isJointPayer(f.payer)}
-                  onClick={() => setF((s) => ({ ...s, payer: JOINT_PAYER }))}
-                  className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
-                    isJointPayer(f.payer)
-                      ? 'border-ink-soft bg-tape-navy text-paper'
-                      : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
-                  }`}
-                >
-                  {t('notebook.addForm.jointPayer')}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {(payers.length >= 2 || f.excludeFromSplit === true) && (
-          <div className="flex min-w-0 items-center">
-            <button
-              type="button"
-              data-testid="exclude-from-split-toggle"
-              aria-pressed={f.excludeFromSplit === true}
-              onClick={() => setF((s) => ({ ...s, excludeFromSplit: s.excludeFromSplit !== true }))}
-              className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm border px-3 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
-                f.excludeFromSplit === true
-                  ? 'border-ink-soft bg-tape-navy text-paper'
-                  : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
-              }`}
-            >
-              {t('notebook.addForm.excludeFromSplit')}
-            </button>
-          </div>
-        )}
-
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <span className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink-soft">
-            {t('notebook.addForm.paymentMethodLabel')}
-          </span>
-          <div
-            className="inline-flex items-center gap-1.5"
-            role="group"
-            aria-label={t('notebook.addForm.paymentMethodLabel')}
-          >
-            {[
-              { id: 'cash', label: t('notebook.addForm.payCash'), testid: 'form-pay-cash' },
-              { id: 'card', label: t('notebook.addForm.payCard'), testid: 'form-pay-card' },
-            ].map((opt) => {
-              const active = f.payment === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-testid={opt.testid}
-                  aria-pressed={active}
-                  onClick={() => setF((s) => ({ ...s, payment: opt.id }))}
-                  className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
-                    active
-                      ? 'border-ink-soft bg-tape-navy text-paper'
-                      : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
-      {/* Card 2: Basic info */}
+      {/* Primary transaction information */}
       <div className="jr-taped-card jr-stuck-slip relative min-w-0 space-y-3 bg-paper p-3.5">
         <div className="flex min-w-0 items-center justify-between gap-2 pb-0.5">
           <WashiLabel tone="kraft" tilt={-1}>
@@ -1034,6 +849,208 @@ export default function AddForm({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Payment and ownership are primary transaction fields. */}
+      <div className="jr-taped-card relative min-w-0 space-y-3 bg-paper p-3.5">
+        {(payers.length > 0 || isJointPayer(f.payer)) && (
+          <div className="flex min-w-0 items-center justify-between gap-2 pt-0.5">
+            <span className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink-soft">
+              {t('notebook.addForm.payerLabel')}
+            </span>
+            <div
+              className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              role="group"
+              aria-label={t('notebook.addForm.payerLabel')}
+            >
+              {payers.map((name) => {
+                const active = f.payer === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    data-testid={`form-payer-${name}`}
+                    aria-pressed={active}
+                    onClick={() => setF((s) => ({ ...s, payer: name }))}
+                    className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                      active
+                        ? 'border-ink-soft bg-tape-navy text-paper'
+                        : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+              {(payers.length >= 2 || isJointPayer(f.payer)) && (
+                <button
+                  type="button"
+                  data-testid={`form-payer-${JOINT_PAYER}`}
+                  aria-pressed={isJointPayer(f.payer)}
+                  onClick={() => setF((s) => ({ ...s, payer: JOINT_PAYER }))}
+                  className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                    isJointPayer(f.payer)
+                      ? 'border-ink-soft bg-tape-navy text-paper'
+                      : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+                  }`}
+                >
+                  {t('notebook.addForm.jointPayer')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {(payers.length >= 2 || f.excludeFromSplit === true) && (
+          <div className="flex min-w-0 items-center">
+            <button
+              type="button"
+              data-testid="exclude-from-split-toggle"
+              aria-pressed={f.excludeFromSplit === true}
+              onClick={() => setF((s) => ({ ...s, excludeFromSplit: s.excludeFromSplit !== true }))}
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm border px-3 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                f.excludeFromSplit === true
+                  ? 'border-ink-soft bg-tape-navy text-paper'
+                  : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+              }`}
+            >
+              {t('notebook.addForm.excludeFromSplit')}
+            </button>
+          </div>
+        )}
+
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink-soft">
+            {t('notebook.addForm.paymentMethodLabel')}
+          </span>
+          <div
+            className="inline-flex items-center gap-1.5"
+            role="group"
+            aria-label={t('notebook.addForm.paymentMethodLabel')}
+          >
+            {[
+              { id: 'cash', label: t('notebook.addForm.payCash'), testid: 'form-pay-cash' },
+              { id: 'card', label: t('notebook.addForm.payCard'), testid: 'form-pay-card' },
+            ].map((opt) => {
+              const active = f.payment === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={opt.testid}
+                  aria-pressed={active}
+                  onClick={() => setF((s) => ({ ...s, payment: opt.id }))}
+                  className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-sm border px-3.5 py-1.5 font-hand text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                    active
+                      ? 'border-ink-soft bg-tape-navy text-paper'
+                      : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Optional receipt accounting is grouped after the primary fields. */}
+      <div className="jr-taped-card relative min-w-0 space-y-3 bg-paper p-3.5">
+        <details open={pricingOpen} onToggle={(event) => setPricingOpen(event.currentTarget.open)} className="jr-pricing-details">
+          <summary className="min-h-11 cursor-pointer font-semibold text-route">
+            {t('notebook.addForm.pricingDetails')}
+          </summary>
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          <div className="min-w-0">
+            <label htmlFor="ref-subtotal" className={label}>
+              {subtotalLabel}
+            </label>
+            <input
+              id="ref-subtotal"
+              type="number"
+              value={f.subtotal}
+              onChange={set('subtotal')}
+              className={`${field} font-display tabular-nums`}
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="ref-tax" className={label}>
+              {t('notebook.addForm.taxLabel')}
+            </label>
+            <input
+              id="ref-tax"
+              type="number"
+              value={f.tax}
+              onChange={set('tax')}
+              className={`${field} font-display tabular-nums`}
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="ref-refund" className={label}>
+              {t('notebook.addForm.taxRefundLabel')}
+            </label>
+            <input
+              id="ref-refund"
+              type="number"
+              value={f.taxRefund}
+              onChange={set('taxRefund')}
+              className={`${field} font-display tabular-nums`}
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="ref-discount" className={label}>
+              {t('notebook.addForm.discountLabel')}
+            </label>
+            <input
+              id="ref-discount"
+              type="number"
+              value={f.discount}
+              onChange={set('discount')}
+              className={`${field} font-display tabular-nums`}
+            />
+          </div>
+        </div>
+
+        </details>
+        <IncludedTaxSection
+          key={`included:${taxIdentity}`}
+          draft={taxDraft}
+          currency={f.currency}
+          errors={taxErrors}
+          revealToken={taxReveal}
+          onChange={(draft) => {
+            setTaxBundle((current) => ({ ...current, identity: taxIdentity, draft }));
+            setTaxErrors((existing) => (existing.length ? commitIncludedTaxDraft(draft).errors : existing));
+          }}
+          nextRowKey={() => {
+            taxRowSeq.current += 1;
+            return `included-tax-new-${taxRowSeq.current}`;
+          }}
+          composingRef={composingRef}
+        />
+
+        <PaidAmountFormula
+          surface={initial ? 'edit' : activeDraft ? 'scan' : 'advanced'}
+          {...paidFormula}
+        />
+
+        <ReceiptItemsDisclosure
+          key={itemSource.identity}
+          items={itemSource.items}
+          currency={itemSource.currency}
+          scanned={itemSource.scanned}
+          identity={itemSource.identity}
+          editable={editableItems}
+          drafts={activeItemDrafts}
+          onDraftsChange={onDraftsChange}
+          nextRowKey={nextRowKey}
+          errors={itemErrors}
+          revealToken={itemReveal}
+          composingRef={composingRef}
+          people={people}
+          billAssignedTo={f.assignedTo}
+        />
+
       </div>
 
       {/* In-flow save bar at the bottom of the form content (above BottomNav on mobile) */}

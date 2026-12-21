@@ -83,7 +83,9 @@ describe('expense ticket sticker', () => {
       expect(article.className).not.toContain('jr-torn');
       expect(article.className).not.toMatch(/rotate|jr-washi|jr-tape/);
       expect(view.container.querySelector('.jr-washi')).toBeNull();
-      expect(view.container.querySelector('.jr-ticket-perf')).toBeTruthy();
+      expect(view.container.querySelector('.jr-ticket-perf')).toBeNull();
+      expect(article.className).toContain('jr-ticket--compact');
+      expect(head.parentElement.querySelector('h3')).toBeTruthy();
       expect(head.className).toContain('font-hand');
       expect(head.className).toContain(tone);
       expect(head.textContent).toBe(label);
@@ -98,6 +100,7 @@ describe('expense ticket sticker', () => {
     const article = view.container.querySelector('article.jr-ticket');
     const inside = article.querySelector('.jr-ticket-inside');
     const summary = screen.getByTestId('included-tax-summary');
+    expect(inside.hidden).toBe(true);
     expect(inside.contains(summary)).toBe(true);
     expect(inside.contains(screen.getByTestId('receipt-items'))).toBe(true);
     expect(inside.contains(screen.getByTestId('saved-adjustments'))).toBe(true);
@@ -109,6 +112,7 @@ describe('expense ticket sticker', () => {
     expect(article.querySelector('.jr-ticket-row').textContent).not.toContain('便當');
 
     fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    expect(inside.hidden).toBe(false);
     expect(inside.contains(screen.getByText('便當'))).toBe(true);
     expect(screen.getByRole('button', { name: /更多動作/ }).className).toContain('min-h-11');
     expect(screen.getByRole('button', { name: /更多動作/ }).className).toContain('min-w-11');
@@ -307,7 +311,7 @@ describe('expense ticket sticker', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('keeps a refund inside the ticket when there is no receipt chevron', () => {
+  it('reveals a refund through the manual transaction details control', () => {
     const view = renderCard(card({
       id: 'zara-refund',
       store: '薩拉',
@@ -327,6 +331,9 @@ describe('expense ticket sticker', () => {
     const inside = view.container.querySelector('[data-testid="expense-ticket-inside"]');
     const refund = screen.getByTestId('saved-tax-refund');
     expect(screen.queryByTestId('receipt-items-toggle')).toBeNull();
+    expect(inside.hidden).toBe(true);
+    fireEvent.click(screen.getByTestId('expense-detail-toggle'));
+    expect(inside.hidden).toBe(false);
     expect(screen.queryByTestId('receipt-items-tab')).toBeNull();
     expect(screen.queryByTestId('receipt-items-edit')).toBeNull();
     expect(article.textContent).not.toContain('編輯明細');
@@ -337,6 +344,12 @@ describe('expense ticket sticker', () => {
     expect(refund.textContent).toContain('-1844');
     expect(inside.className).toContain('min-w-0');
     expect(inside.className).toContain('max-w-full');
+  });
+
+  it('displays the configured accounting and original currency, preserving cents', () => {
+    const view = renderCard(card({ currency: 'USD', originalAmount: 13.75, hkdAmount: 440 }), { accountingCurrency: 'TWD' });
+    expect(view.container.querySelector('.expense-amount').textContent).toBe('TWD $440');
+    expect(view.container.querySelector('.expense-amount-sub').textContent).toBe('USD 13.75');
   });
 
   it('uses the English category and shared labels in the header', async () => {

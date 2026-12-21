@@ -275,7 +275,7 @@ export function useSavedReceiptItems({
   const buttonId = `${reactId}-button`;
   const [open, setOpen] = useDisclosureOpen({ identity });
 
-  if (!view.show) return { show: false, toggle: null, panel: null };
+  if (!view.show) return { show: false, toggle: null, panel: null, open, setOpen };
 
   const toggle = (
     <button
@@ -315,5 +315,5 @@ export function useSavedReceiptItems({
     </div>
   );
 
-  return { show: true, toggle, panel };
+  return { show: true, toggle, panel, open, setOpen };
 }

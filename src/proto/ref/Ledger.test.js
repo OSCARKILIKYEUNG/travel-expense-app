@@ -195,6 +195,7 @@ describe('ChartsView settlement breakdown sheet', () => {
     );
 
     expect(screen.queryByTestId('settle-sheet')).toBeNull();
+    fireEvent.click(screen.getByTestId('charts-tab-settlement'));
     fireEvent.click(screen.getByTestId('settle-person-A'));
     expect(onOpenLedger).not.toHaveBeenCalled();
 
@@ -1006,6 +1007,8 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     );
     expect(screen.queryByTestId('charts-empty')).toBeNull();
     expect(screen.getByTestId('chart-pay-cash')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: '類別花費分佈圓環圖' })).toBeNull();
+    fireEvent.click(screen.getByTestId('charts-tab-analysis'));
     expect(screen.getByRole('img', { name: '類別花費分佈圓環圖' })).toBeTruthy();
     uWithExp();
   });
@@ -1075,7 +1078,7 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
     unmount();
   });
 
-  it('A8 round 3: renders 「旅程概覽」/"Trip overview" summary label, singular "1 item" in en for a 1-expense category, and places assignee at bottom of left column on lg', async () => {
+  it('A8 round 3: renders 「旅程概覽」/"Trip overview" summary label, singular "1 item" in en for a 1-expense category, and groups analysis charts in an explicit section', async () => {
     const trip = {
       name: 'Round 3 Trip',
       accountingCurrency: 'HKD',
@@ -1145,9 +1148,15 @@ describe('Batch 1 diary-style doodles, category stickers, and empty states', () 
 
     const assigneeSec = pageZh.querySelector('[data-section="assignee"]');
     const paymentSec = pageZh.querySelector('[data-section="payment"]');
-    expect(assigneeSec.parentElement.className).toContain('lg:col-start-1');
-    expect(assigneeSec.className).toContain('lg:order-4');
-    expect(paymentSec.parentElement.className).toContain('lg:col-start-2');
+    const analysis = pageZh.querySelector('#charts-panel-analysis');
+    expect(analysis.hidden).toBe(true);
+    fireEvent.click(screen.getByTestId('charts-tab-analysis'));
+    expect(analysis.hidden).toBe(false);
+    expect(analysis.contains(assigneeSec)).toBe(true);
+    expect(analysis.contains(paymentSec)).toBe(true);
+    fireEvent.click(screen.getByTestId('charts-tab-settlement'));
+    expect(analysis.hidden).toBe(true);
+    expect(pageZh.querySelector('#charts-panel-settlement').hidden).toBe(false);
     uZh();
 
     await i18n.changeLanguage('en');
@@ -1326,6 +1335,7 @@ describe('joint payer form, ledger filter, and settle tag', () => {
         onOpenLedger: () => {},
       })),
     );
+    fireEvent.click(screen.getByTestId('charts-tab-settlement'));
     fireEvent.click(screen.getByTestId('settle-person-Oscar'));
     const tag = screen.getByTestId('settle-joint-payer-tag');
     expect(tag.textContent).toBe('共付 ÷2');

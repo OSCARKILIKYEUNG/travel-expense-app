@@ -742,6 +742,8 @@
       "formulaEquation": "Balance = paid − owed + repaid − received"
     },
     "charts": {
+      "tabOverview": "Overview",
+      "tabAnalysis": "Spending analysis",
       "title": "Charts",
       "titleScript": "Charts",
       "todayTitle": "Trip overview",
@@ -827,6 +829,7 @@
       "defaultTripName": "Travel Diary"
     },
     "addForm": {
+      "pricingDetails": "Subtotal, tax and discounts",
       "backAria": "Back",
       "eyebrow": "Expense",
       "addTitle": "Add expense",
