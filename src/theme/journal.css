@@ -2362,3 +2362,167 @@
   font-weight: 400;
 }
 
+
+/* UI 2.0 — practical reading mode for finance and settings, journal mode for memories. */
+.jr-utility { background-image: none; background-color: rgb(var(--c-paper-shade)); }
+.jr-utility .jr-page-sheet {
+  background-image: none;
+  background-color: rgb(var(--c-paper-shade));
+  border: 0;
+  box-shadow: none;
+}
+.jr-utility [data-jr-decor][aria-hidden="true"], .jr-utility .jr-page-footer { display: none; }
+.jr-utility .jr-page-date { padding: 10px 16px 0; }
+.jr-utility .jr-page-date > div { border: 0; }
+.jr-utility .jr-page-body { padding-left: 0; padding-right: 0; }
+.jr-utility .jr-page-body:has(> .px-4) { padding-left: 0; }
+.jr-utility .font-hand,
+.jr-utility .font-display,
+.jr-ticket--compact .font-hand {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Noto Sans TC", sans-serif;
+  letter-spacing: normal;
+}
+.jr-utility .jr-paper,
+.jr-utility .jr-grid,
+.jr-utility .jr-ruled,
+.jr-utility .jr-hatch { background-image: none; }
+.jr-utility .jr-taped-card,
+.jr-utility .jr-read-panel {
+  border: 1px solid rgb(var(--c-ink-soft) / 0.16);
+  border-radius: 12px;
+  background-color: rgb(var(--c-cream-soft));
+  box-shadow: none;
+}
+.jr-utility .jr-read-panel { background-color: rgb(var(--c-paper)); }
+.jr-utility .jr-washi,
+.jr-utility .jr-tape-navy {
+  background: transparent;
+  color: rgb(var(--c-ink));
+  clip-path: none;
+  transform: none;
+  box-shadow: none;
+  padding-inline: 0;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+.jr-utility .jr-washi > svg,
+.jr-utility .jr-tape-navy > svg,
+.jr-utility .jr-washi[aria-hidden="true"],
+.jr-utility .jr-tape-navy[aria-hidden="true"] { display: none; }
+.jr-utility .jr-btn-navy,
+.jr-utility .jr-btn-paper { border-radius: 9px; box-shadow: none; transform: none; }
+.jr-utility .jr-btn-paper { border-color: rgb(var(--c-route) / 0.30); }
+.jr-utility .jr-btn-navy { background-color: rgb(var(--c-route)); }
+.jr-utility input:not([type="checkbox"]):not([type="radio"]),
+.jr-utility select,
+.jr-utility textarea { border-radius: 8px; }
+.jr-utility h1 { letter-spacing: normal; }
+.jr-utility .jr-amount-hero { color: rgb(var(--c-route)); font-weight: 750; }
+.jr-utility .filter-bar-quiet { background-color: rgb(var(--c-cream-soft)); }
+.jr-utility .jr-pricing-details > summary { padding-top: 12px; padding-bottom: 12px; }
+.jr-chart-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background-color: rgb(var(--c-ink-soft) / 0.08);
+}
+.jr-chart-tabs button { color: rgb(var(--c-ink-soft)); }
+.jr-chart-tabs button[aria-pressed="true"] {
+  background-color: rgb(var(--c-cream-soft));
+  color: rgb(var(--c-route));
+  box-shadow: 0 1px 3px rgb(var(--c-ink) / 0.10);
+}
+[id^="charts-panel-"][hidden],
+.jr-ticket--compact .jr-ticket-inside[hidden] { display: none !important; }
+
+/* Compact transaction summaries: store and amount are primary; receipt and attribution on demand. */
+.jr-ticket--compact {
+  border-radius: 10px;
+  border-color: rgb(var(--c-ink-soft) / 0.18);
+  box-shadow: none;
+}
+.jr-ticket--compact .jr-ticket-body { padding: 12px; }
+.jr-ticket--compact .expense-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 6px;
+}
+.jr-ticket--compact .expense-body { min-width: 0; }
+.jr-ticket--compact .expense-title { font-size: 15px; line-height: 1.4; }
+.jr-ticket--compact .jr-ticket-head {
+  display: block;
+  padding: 3px 0 0;
+  background: transparent;
+  color: rgb(var(--c-ink-muted));
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.jr-ticket--compact .expense-amount { color: rgb(var(--c-route)); font-size: 16px; }
+.jr-ticket--compact .expense-amount-sub { font-size: 12px; }
+.jr-ticket--compact .jr-receipt-slip {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  color: rgb(var(--c-route));
+  background: transparent;
+  font-weight: 600;
+}
+.jr-ticket--compact .jr-ticket-inside { border-top-style: solid; }
+.jr-ticket--compact .expense-amt-col { min-width: 0; }
+@media (max-width: 360px) {
+  .jr-ticket--compact .expense-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; gap: 4px; }
+  .jr-ticket--compact .jr-ticket-body { padding: 10px 8px; }
+  .jr-ticket--compact .expense-amount, .jr-ticket--compact .expense-amount-sub { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* One shared navigation across both modes; blue remains the brand accent. */
+.jr-notebook-shell > .jr-cover-band {
+  background-image: none;
+  border-bottom: 1px solid rgb(var(--c-ink-soft) / 0.16);
+  box-shadow: none;
+}
+.jr-notebook-shell .jr-cover-stitch { display: none; }
+.jr-notebook-shell .jr-bottom-nav {
+  background-image: none;
+  background-color: rgb(var(--c-cream-soft));
+  border-top: 1px solid rgb(var(--c-ink-soft) / 0.16);
+}
+.jr-notebook-shell .jr-index-tab {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.jr-notebook-shell .jr-index-tab-active {
+  color: rgb(var(--c-route));
+  background-color: rgb(var(--c-route-soft) / 0.35);
+}
+
+.jr-utility .jr-washi,
+.jr-utility .jr-tape-navy { font-size: 14px; }
+.jr-utility .jr-ledger-date-group {
+  border: 0;
+  padding-inline: 2px;
+  background: transparent;
+}
+.jr-utility .jr-ledger-date-group > span:last-child { font-size: 14px; color: rgb(var(--c-ink)); }
+.jr-utility .jr-ledger-date-group .jr-washi { font-size: 13px; }
+.jr-utility [data-section="category"] button,
+.jr-utility [data-section="daily"] button,
+.jr-utility [data-section="payment"] button,
+.jr-utility [data-section="assignee"] button {
+  border-color: rgb(var(--c-ink-soft) / 0.12);
+  border-radius: 8px;
+}
+
+/* Keep travel-journal personality, but make the grid less prominent behind the text. */
+.jr-page-frame:not(.jr-utility) .jr-page-sheet {
+  background-image: repeating-linear-gradient(0deg, rgb(var(--c-grid) / 0.16) 0, rgb(var(--c-grid) / 0.16) 1px, transparent 1px, transparent 16px),
+    repeating-linear-gradient(90deg, rgb(var(--c-grid) / 0.16) 0, rgb(var(--c-grid) / 0.16) 1px, transparent 1px, transparent 16px);
+}

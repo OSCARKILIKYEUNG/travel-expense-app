@@ -474,6 +474,7 @@ export default function ChartsView({
   const { t } = useTranslation();
   const rawHatchId = useId();
   const donutHatchId = `jr-donut-hatch-${rawHatchId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const [chartTab, setChartTab] = useState('overview');
   const [settlePerson, setSettlePerson] = useState(null);
   const [editingSettlement, setEditingSettlement] = useState(null);
   const expenses = useMemo(() => trip?.expenses || [], [trip?.expenses]);
@@ -1555,24 +1556,47 @@ export default function ChartsView({
         </div>
       </div>
 
-      <div className="min-w-0 space-y-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="jr-chart-tabs" role="group" aria-label={chartsTitle}>
+        {[
+          ['overview', 'tabOverview'],
+          ['analysis', 'tabAnalysis'],
+          ['settlement', 'settleTitle'],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={`charts-tab-${id}`}
+            aria-pressed={chartTab === id}
+            aria-controls={`charts-panel-${id}`}
+            className="min-h-11 min-w-0 rounded-md px-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            onClick={() => setChartTab(id)}
+          >
+            {t(`notebook.charts.${label}`)}
+          </button>
+        ))}
+      </div>
+
+      <div id="charts-panel-overview" hidden={chartTab !== 'overview'} className="min-w-0 space-y-3.5">
         {todaySection}
+        {!hasExpenses && chartTab === 'overview' && emptySection}
+        {hasExpenses && dailySection}
+      </div>
+      <div id="charts-panel-analysis" hidden={chartTab !== 'analysis'} className="min-w-0 space-y-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
         {hasExpenses ? (
           <>
-            <div className="min-w-0 space-y-3.5 lg:col-start-2 lg:row-start-2">
+            <div className="min-w-0 space-y-3.5">
               {categorySection}
               {paymentSection}
+            </div>
+            <div className="min-w-0 space-y-3.5">
+              {assigneeSection}
               {top5Section}
             </div>
-            <div className="flex min-w-0 flex-col gap-3.5 lg:col-start-1 lg:row-start-2">
-              {assigneeSection}
-              {dailySection}
-              {settleSection}
-            </div>
           </>
-        ) : (
-          emptySection
-        )}
+        ) : chartTab === 'analysis' ? emptySection : null}
+      </div>
+      <div id="charts-panel-settlement" hidden={chartTab !== 'settlement'} className="min-w-0 space-y-3.5">
+        {hasExpenses ? settleSection : chartTab === 'settlement' ? emptySection : null}
       </div>
 
       {settleSheetNode &&

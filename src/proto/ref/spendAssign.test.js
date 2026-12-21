@@ -67,6 +67,8 @@ describe('ExpenseCard whole-bill spending assign', () => {
     const expense = mixedBill();
     const view = renderCard(expense, { onAssignExpense });
 
+    expect(screen.queryByRole('group', { name: '花費歸屬' })).toBeNull();
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
     const group = screen.getByRole('group', { name: '花費歸屬' });
     expect(within(group).getByTestId('expense-spend-assign-共同').getAttribute('aria-pressed')).toBe('false');
     expect(within(group).getByTestId('expense-spend-assign-OSCAR').getAttribute('aria-pressed')).toBe('false');
@@ -127,6 +129,7 @@ describe('Ledger whole-bill spending assign', () => {
     }
 
     render(createElement(I18nextProvider, { i18n }, createElement(Harness)));
+    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
     fireEvent.click(screen.getByTestId('expense-spend-assign-BARBIE'));
     expect(screen.getByTestId('expense-spend-assign-BARBIE').getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByTestId('expense-spend-assign-mixed')).toBeNull();

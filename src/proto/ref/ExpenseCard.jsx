@@ -14,7 +14,7 @@ import { IncludedTaxSummary } from './IncludedTaxSection';
 import { SavedAdjustments } from './PaidAmountFormula';
 import { useSavedReceiptItems } from './ReceiptItemsDisclosure';
 import { isKnownScan, readSourceCurrency } from './receiptItemsDisplay';
-import { fmtHKD, fmtJPY } from './refLogic';
+import { formatAccountingAmount, formatMoney } from '../../utils/currency';
 import { billSplitByItems, isJointPayer } from './refShares';
 import SpendAssignControl from './SpendAssignControl';
 
@@ -83,15 +83,18 @@ function ticketHeadLabel(t, expense) {
   const categoryLabel = t(`categories.${expense.category}`, {
     defaultValue: expense.category || t('categories.其他'),
   });
-  const assigneeLabel = expense.assignedTo === '共同'
-    ? t('expenseCard.shared')
-    : (expense.assignedTo || '');
+  const assigneeLabel = billSplitByItems(expense)
+    ? t('notebook.receiptItems.splitSummaryLabel')
+    : expense.assignedTo === '共同'
+      ? t('expenseCard.shared')
+      : (expense.assignedTo || '');
   return assigneeLabel ? `${categoryLabel} · ${assigneeLabel}` : categoryLabel;
 }
 
 /** Ticket/label sticker: category header, perforated stub, store and amounts, details inside. */
 export default function ExpenseCard({
   expense,
+  accountingCurrency = 'HKD',
   highlighted = false,
   stickerPop = false,
   onStickerPlayed,
@@ -234,6 +237,7 @@ export default function ExpenseCard({
     return () => document.removeEventListener('keydown', closeKey);
   }, [confirm]);
 
+  const sourceCurrency = readSourceCurrency(expense);
   const headTone = ticketHeadTone(expense.category);
   const headLabel = ticketHeadLabel(t, expense);
 
@@ -246,17 +250,16 @@ export default function ExpenseCard({
       data-highlighted={highlighted ? 'true' : undefined}
       data-sticker-pop={stickerPop ? 'true' : undefined}
     >
-      <article className={`jr-ticket${highlighted ? ' is-highlighted' : ''}`}>
-        <div className={`jr-ticket-head font-hand ${headTone}`} data-testid="expense-ticket-head">
-          {headLabel}
-        </div>
-        <div className="jr-ticket-perf" aria-hidden="true" />
+      <article className={`jr-ticket jr-ticket--compact${highlighted ? ' is-highlighted' : ''}`}>
         <div className="jr-ticket-body min-w-0 max-w-full">
           <div className="jr-ticket-row expense-row flex-wrap sm:flex-nowrap">
-            <div className="expense-body min-w-[8.5rem] flex-1">
+            <div className="expense-body min-w-0 flex-1">
               <h3 className="expense-title story-critical line-clamp-2 break-words font-display text-base font-bold leading-snug text-ink">
                 {expense.store}
               </h3>
+              <div className={`jr-ticket-head font-hand ${headTone}`} data-testid="expense-ticket-head">
+                {headLabel}
+              </div>
               {expense.place && (
                 <div className="expense-loc meta-quiet mt-0.5 flex min-w-0 items-start gap-1 text-xs text-ink-muted">
                   <PinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stamp/80" />
@@ -277,14 +280,26 @@ export default function ExpenseCard({
 
             <div className="expense-amt-col flex shrink-0 flex-col items-end text-right font-display tabular-nums">
               <p className="expense-amount font-money story-critical whitespace-nowrap text-base font-bold leading-snug text-ink">
-                {fmtHKD(expense.hkdAmount)}
+                {formatAccountingAmount(expense.hkdAmount, accountingCurrency)}
               </p>
-              {expense.currency !== 'HKD' && (
+              {sourceCurrency && sourceCurrency !== accountingCurrency && (
                 <p className="expense-amount-sub font-money meta-quiet whitespace-nowrap text-meta font-normal text-ink-muted">
-                  {fmtJPY(expense.originalAmount)}
+                  {formatMoney(expense.originalAmount, { code: sourceCurrency, prefix: sourceCurrency === 'JPY' ? '¥' : '', decimals: 'auto' })}
                 </p>
               )}
-              {receiptItems.toggle}
+              {receiptItems.toggle || (
+                <button
+                  type="button"
+                  data-noswipe
+                  data-testid="expense-detail-toggle"
+                  aria-expanded={receiptItems.open}
+                  aria-controls={`expense-details-${expense.id}`}
+                  onClick={() => receiptItems.setOpen((value) => !value)}
+                  className="expense-detail-toggle min-h-11 min-w-11 rounded-md px-2 text-xs font-semibold text-route focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                >
+                  {t('notebook.receiptItems.cardTab')} <span aria-hidden="true">{receiptItems.open ? '⌃' : '⌄'}</span>
+                </button>
+              )}
             </div>
 
             <div className="shrink-0" ref={ref}>
@@ -355,7 +370,17 @@ export default function ExpenseCard({
                 )}
             </div>
           </div>
-          <div className="jr-ticket-inside min-w-0 max-w-full" data-testid="expense-ticket-inside">
+          <div id={`expense-details-${expense.id}`} className="jr-ticket-inside min-w-0 max-w-full" data-testid="expense-ticket-inside" hidden={!receiptItems.open}>
+            <dl className="expense-detail-meta grid grid-cols-2 gap-x-3 gap-y-2 pb-2 text-sm">
+              <div className="min-w-0">
+                <dt className="text-xs text-ink-muted">{t('notebook.addForm.payerLabel')}</dt>
+                <dd className="break-words font-semibold text-ink">{isJointPayer(expense.payer) ? t('notebook.addForm.jointPayer') : expense.payer || '—'}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-ink-muted">{t('notebook.addForm.paymentMethodLabel')}</dt>
+                <dd className="break-words font-semibold text-ink">{expense.payment === 'card' ? t('notebook.addForm.payCard') : expense.payment === 'cash' ? t('notebook.addForm.payCash') : '—'}</dd>
+              </div>
+            </dl>
             {receiptItems.panel}
             <IncludedTaxSummary
               includedTaxAmount={expense?.includedTaxAmount}
@@ -363,22 +388,22 @@ export default function ExpenseCard({
               currency={readSourceCurrency(expense)}
             />
             <SavedAdjustments taxRefund={expense?.taxRefund} discount={expense?.discount} />
+            {typeof onAssignExpense === 'function' && (
+              <div
+                className="mt-1.5 -mb-1 border-t border-dashed border-ink-soft/25 pt-1.5"
+                data-testid="expense-spend-assign-row"
+              >
+                <SpendAssignControl
+                  people={people}
+                  selected={expense?.assignedTo}
+                  mixed={billSplitByItems(expense)}
+                  compact
+                  testIdPrefix="expense-spend-assign"
+                  onSelect={(person) => onAssignExpense(expense, person)}
+                />
+              </div>
+            )}
           </div>
-          {typeof onAssignExpense === 'function' && (
-            <div
-              className="mt-1.5 -mb-1 border-t border-dashed border-ink-soft/25 pt-1.5"
-              data-testid="expense-spend-assign-row"
-            >
-              <SpendAssignControl
-                people={people}
-                selected={expense?.assignedTo}
-                mixed={billSplitByItems(expense)}
-                compact
-                testIdPrefix="expense-spend-assign"
-                onSelect={(person) => onAssignExpense(expense, person)}
-              />
-            </div>
-          )}
         </div>
       </article>
 
@@ -398,7 +423,7 @@ export default function ExpenseCard({
                 {t('notebook.expenseCard.confirmDeleteTitle')}
               </p>
               <p className="mt-1 truncate whitespace-nowrap font-display text-sm tabular-nums text-ink-soft">
-                {expense.store} · {fmtHKD(expense.hkdAmount)}
+                {expense.store} · {formatAccountingAmount(expense.hkdAmount, accountingCurrency)}
               </p>
               <div className="mt-4 flex gap-2">
                 <button

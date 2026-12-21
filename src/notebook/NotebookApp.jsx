@@ -1807,7 +1807,7 @@ export default function NotebookApp({
       />
       <Header trip={trip} trips={trips} onSelectTrip={selectTrip} tab={tab} />
       <main className="jr-notebook-main mx-auto w-full min-w-0 pb-[calc(var(--jr-mobile-nav-clearance)+env(safe-area-inset-bottom,0px))] lg:max-w-6xl lg:pb-10">
-        <JournalPage pageNumber={pageNumber} dateLine={dateLine} spread={spread}>
+        <JournalPage pageNumber={pageNumber} dateLine={dateLine} spread={spread} mode={['home', 'day'].includes(route.screen) ? 'journal' : 'utility'}>
           {body}
         </JournalPage>
       </main>

@@ -742,6 +742,8 @@
       "formulaEquation": "結餘 = 已支付 − 應付 + 已還 − 已收"
     },
     "charts": {
+      "tabOverview": "概覽",
+      "tabAnalysis": "消費統計",
       "title": "統計圖表",
       "titleScript": "",
       "todayTitle": "旅程概覽",
@@ -827,6 +829,7 @@
       "defaultTripName": "旅遊手札"
     },
     "addForm": {
+      "pricingDetails": "商品小計、稅項及折扣",
       "backAria": "返回",
       "eyebrow": "記帳",
       "addTitle": "新增記錄",

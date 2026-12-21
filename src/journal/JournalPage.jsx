@@ -34,6 +34,7 @@ export default function JournalPage({
   dateLine = '',
   spread = null,
   className = '',
+  mode = 'journal',
 }) {
   const { t } = useTranslation();
   const resolvedPage = Number.isFinite(Number(pageNumber)) && Number(pageNumber) > 0 ? Number(pageNumber) : 1;
@@ -42,7 +43,7 @@ export default function JournalPage({
   const footerText = t('notebook.page.footer', { n: resolvedPage });
 
   return (
-    <div className={`jr-page-frame jr-desk w-full lg:px-4 lg:py-5 ${className}`.trim()}>
+    <div className={`jr-page-frame jr-desk w-full lg:px-4 lg:py-5 ${mode === 'utility' ? 'jr-utility' : ''} ${className}`.trim()}>
       <div
         className="jr-page-sheet jr-paper mx-auto w-full min-h-full lg:max-w-6xl"
         style={sheetStyle}

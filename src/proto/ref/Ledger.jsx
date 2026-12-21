@@ -26,7 +26,6 @@ import { isJointPayer, JOINT_PAYER, settlementParticipants } from './refShares';
 import { ledgerTotalSummary } from './refLedgerTotal';
 import {
   filterExpenses,
-  fmtHKD,
   formatNotebookDate,
   groupLedger,
   matchesPerson,
@@ -547,7 +546,7 @@ export default function Ledger({
             <>
           {displayGroups.map((g) => (
             <section key={g.key} data-testid={`ledger-group-${g.key}`} className="min-w-0 scroll-mt-20 space-y-2">
-              <div className="flex min-w-0 items-center justify-between gap-2 rounded-sm border border-ink-soft/20 bg-paper-shade/55 px-2 py-0.5">
+              <div className="jr-ledger-date-group flex min-w-0 items-center justify-between gap-2 rounded-sm border border-ink-soft/20 bg-paper-shade/55 px-2 py-0.5">
                 {g.iso ? (
                   <button
                     type="button"
@@ -574,7 +573,7 @@ export default function Ledger({
                 )}
                 <span className="h-0 min-w-2 flex-1 border-t border-dashed border-ink-soft/35" />
                 <span className="font-money shrink-0 whitespace-nowrap font-display text-xs font-semibold tabular-nums text-ink-soft">
-                  {fmtHKD(g.total)}
+                  {formatAccountingAmount(g.total, accountingCurrency)}
                 </span>
               </div>
               <div className="min-w-0 space-y-2.5">
@@ -640,6 +639,7 @@ export default function Ledger({
                   <ExpenseCard
                     key={e.id}
                     expense={e}
+                    accountingCurrency={accountingCurrency}
                     highlighted={e.id === highlightId}
                     onEdit={onEdit}
                     onDelete={onDelete}
