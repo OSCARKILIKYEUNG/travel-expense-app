@@ -32,7 +32,7 @@ function amountLabel(code, value) {
   return code ? `${code} ${formatted}` : formatted;
 }
 
-function Chevron({ open }) {
+export function Chevron({ open }) {
   return (
     <svg
       aria-hidden="true"

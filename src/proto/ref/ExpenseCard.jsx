@@ -12,7 +12,7 @@ import {
 import { Icon } from './parts';
 import { IncludedTaxSummary } from './IncludedTaxSection';
 import { SavedAdjustments } from './PaidAmountFormula';
-import { useSavedReceiptItems } from './ReceiptItemsDisclosure';
+import { Chevron, useSavedReceiptItems } from './ReceiptItemsDisclosure';
 import { isKnownScan, readSourceCurrency } from './receiptItemsDisplay';
 import { formatAccountingAmount, formatMoney } from '../../utils/currency';
 import { billSplitByItems, isJointPayer } from './refShares';
@@ -295,9 +295,9 @@ export default function ExpenseCard({
                   aria-expanded={receiptItems.open}
                   aria-controls={`expense-details-${expense.id}`}
                   onClick={() => receiptItems.setOpen((value) => !value)}
-                  className="expense-detail-toggle min-h-11 min-w-11 rounded-md px-2 text-xs font-semibold text-route focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                  className="expense-detail-toggle inline-flex min-h-11 min-w-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-route focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
                 >
-                  {t('notebook.receiptItems.cardTab')} <span aria-hidden="true">{receiptItems.open ? '⌃' : '⌄'}</span>
+                  {t('notebook.receiptItems.cardTab')}<Chevron open={receiptItems.open} />
                 </button>
               )}
             </div>

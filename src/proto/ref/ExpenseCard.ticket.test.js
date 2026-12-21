@@ -311,6 +311,42 @@ describe('expense ticket sticker', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('uses the same chevron on receipt-line and no-line 明細 toggles', () => {
+    const chevronPath = 'M7 4.5 13 10 7 15.5';
+
+    const withItems = renderCard(card({ id: 'chevron-with-items' }));
+    const itemsToggle = screen.getByTestId('receipt-items-toggle');
+    const itemsSvg = itemsToggle.querySelector('svg');
+    expect(itemsSvg).toBeTruthy();
+    expect(itemsSvg.querySelector('path').getAttribute('d')).toBe(chevronPath);
+    expect(itemsSvg.style.transform).toBe('none');
+    const svgClass = itemsSvg.getAttribute('class');
+    fireEvent.click(itemsToggle);
+    expect(itemsSvg.style.transform).toBe('rotate(90deg)');
+    withItems.unmount();
+
+    const noItems = renderCard(card({
+      id: 'chevron-no-items',
+      items: [],
+      scanned: false,
+      includedTaxAmount: undefined,
+      includedTaxBreakdown: undefined,
+    }));
+    const fallback = screen.getByTestId('expense-detail-toggle');
+    expect(fallback.textContent).not.toContain('⌄');
+    expect(fallback.textContent).not.toContain('⌃');
+    const fallbackSvg = fallback.querySelector('svg');
+    expect(fallbackSvg).toBeTruthy();
+    expect(fallbackSvg.querySelector('path').getAttribute('d')).toBe(chevronPath);
+    expect(fallbackSvg.getAttribute('class')).toBe(svgClass);
+    expect(fallbackSvg.style.transform).toBe('none');
+    fireEvent.click(fallback);
+    expect(fallbackSvg.style.transform).toBe('rotate(90deg)');
+    expect(fallback.textContent).not.toContain('⌄');
+    expect(fallback.textContent).not.toContain('⌃');
+    noItems.unmount();
+  });
+
   it('reveals a refund through the manual transaction details control', () => {
     const view = renderCard(card({
       id: 'zara-refund',
