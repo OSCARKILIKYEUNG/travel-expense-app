@@ -189,7 +189,7 @@ function ReadOnlyReceiptItems({
                         data-assignee={choice}
                         aria-pressed={active}
                         onClick={() => onDraftChange(index, choice)}
-                        className={`inline-flex min-h-8 min-w-0 items-center justify-center rounded-sm border px-2.5 py-0.5 font-hand text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                        className={`inline-flex min-h-6 min-w-0 items-center justify-center rounded-sm border px-2.5 py-0.5 leading-tight font-hand text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
                           active
                             ? isNamed
                               ? 'border-route bg-route font-bold text-paper'

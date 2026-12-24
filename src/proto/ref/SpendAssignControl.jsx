@@ -37,7 +37,7 @@ export default function SpendAssignControl({
   };
 
   const pillClass = (active, isNamed) =>
-    `inline-flex min-h-8 px-2 py-0.5 min-w-0 max-w-[6.5rem] shrink items-center justify-center truncate whitespace-nowrap border-r border-ink-soft/30 font-hand text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
+    `inline-flex min-h-6 px-2 py-0.5 leading-tight min-w-0 max-w-[6.5rem] shrink items-center justify-center truncate whitespace-nowrap border-r border-ink-soft/30 font-hand text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
       active
         ? isNamed
           ? 'bg-route font-bold text-paper'
@@ -80,7 +80,7 @@ export default function SpendAssignControl({
             const next = event.target.value;
             if (next) choose(next);
           }}
-          className="box-border min-h-8 min-w-0 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-route"
+          className="box-border min-h-6 min-w-0 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-0 leading-tight font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-route"
         >
           {mixed && (
             <option value="" disabled>
