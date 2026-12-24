@@ -14,6 +14,8 @@ export default function SpendAssignControl({
   people = ['共同'],
   selected = '',
   mixed = false,
+  wholeBill = false,
+  hasPendingDraft = false,
   onSelect,
   groupId,
   testIdPrefix = 'spend-assign',
@@ -23,11 +25,14 @@ export default function SpendAssignControl({
   const options = spendAssignOptions(people);
   const useSelect = spendAssignUsesSelect(options);
   const label = t('notebook.expenseCard.spendAssignLabel');
+  const visibleLabel = wholeBill
+    ? t('notebook.expenseCard.wholeBillSpendAssignLabel')
+    : label;
   const mixedLabel = t('notebook.receiptItems.splitSummaryLabel');
   const pressed = mixed ? '' : String(selected ?? '').trim() || '共同';
 
   const choose = (person) => {
-    if (!mixed && person === pressed) return;
+    if (!mixed && !hasPendingDraft && person === pressed) return;
     onSelect?.(person);
   };
 
@@ -51,11 +56,12 @@ export default function SpendAssignControl({
     >
       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
         <span
+          data-testid={`${testIdPrefix}-label`}
           className={`shrink-0 whitespace-nowrap font-hand font-bold text-ink-soft ${
             compact ? 'text-xs' : 'text-sm'
           }`}
         >
-          {label}
+          {visibleLabel}
         </span>
         {mixed && (
           <span

@@ -2,7 +2,8 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import ReceiptItemsEditor from './ReceiptItemsEditor';
-import { itemAssigneeChoice } from './receiptItemDraft';
+import { createEmptyRowDraft, itemAssigneeChoice } from './receiptItemDraft';
+import { spendAssignOptions } from './refShares';
 import {
   formatRecordedAmount,
   normalizeReceiptItemsForDisplay,
@@ -72,7 +73,34 @@ function useDisclosureOpen({ identity, revealToken = 0, editable = false, errors
   return [open, setOpen];
 }
 
-function ReadOnlyReceiptItems({ view, currency, assignedTo = '共同', t }) {
+function inlineAssignOptions(people, assignedTo, rows) {
+  const base = spendAssignOptions(people);
+  const seen = new Set(base);
+  const add = (raw) => {
+    const text = String(raw ?? '').trim();
+    if (!text || text === '共付' || seen.has(text)) return;
+    seen.add(text);
+    base.push(text);
+  };
+  add(assignedTo);
+  for (const row of rows || []) {
+    add(row?.assignedTo);
+  }
+  return base;
+}
+
+function ReadOnlyReceiptItems({
+  view,
+  currency,
+  assignedTo = '共同',
+  people = ['共同'],
+  draftAssignees = null,
+  onDraftChange = null,
+  dirtyCount = 0,
+  onCancelDraft = null,
+  onSaveDraft = null,
+  t,
+}) {
   if (view.empty) {
     return (
       <p data-testid="receipt-items-empty" className="m-0 break-words px-2 py-1 text-sm text-ink-soft" style={wrapStyle}>
@@ -80,19 +108,105 @@ function ReadOnlyReceiptItems({ view, currency, assignedTo = '共同', t }) {
       </p>
     );
   }
-  const effectiveAssignees = view.rows.map((row) => itemAssigneeChoice(row.assignedTo, assignedTo));
+  const interactive = typeof onDraftChange === 'function';
+  const savedAssignees = view.rows.map((row) => itemAssigneeChoice(row.assignedTo, assignedTo));
+  const effectiveAssignees = view.rows.map((_, index) => (
+    draftAssignees && Object.prototype.hasOwnProperty.call(draftAssignees, index)
+      ? draftAssignees[index]
+      : savedAssignees[index]
+  ));
+  const options = interactive ? inlineAssignOptions(people, assignedTo, view.rows) : [];
   // Show pills only when the receipt is actually split per item: at least one item's
   // effective assignee differs from the card assignee. A bill assigned to OSCAR whose
   // items all follow OSCAR stays clean (no repeated OSCAR pill on every row).
   const cardAssignee = itemAssigneeChoice('', assignedTo);
-  const showAssignees = effectiveAssignees.some((assignee) => assignee !== cardAssignee);
+  const showAssignees = !interactive && effectiveAssignees.some((assignee) => assignee !== cardAssignee);
   return (
     <>
-      <ul data-testid="receipt-items-list" className="m-0 list-outside list-disc py-0 pl-4 pr-0">
+      <ul
+        data-testid="receipt-items-list"
+        className={
+          interactive
+            ? 'm-0 list-none space-y-2 p-0'
+            : 'm-0 list-outside list-disc py-0 pl-4 pr-0'
+        }
+      >
         {view.rows.map((row, index) => {
           const code = row.currency || currency || '';
           const effective = effectiveAssignees[index];
           const isShared = effective === '共同';
+          if (interactive) {
+            return (
+              <li
+                key={row.key}
+                data-testid="receipt-item-row"
+                className="min-w-0 max-w-full whitespace-normal break-words rounded-sm border border-ink-soft/20 bg-paper/60 px-2.5 py-2"
+                style={wrapStyle}
+              >
+                <div className="flex min-w-0 max-w-full flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <p className="m-0 min-w-0 flex-1 break-words text-sm text-ink" style={wrapStyle}>
+                    {row.name ? <span>{row.name}</span> : null}
+                    {row.quantity !== null && (
+                      <span data-testid="receipt-item-qty">
+                        {` ×${formatRecordedAmount(row.quantity)}`}
+                        <span className="sr-only">
+                          {t('notebook.receiptItems.qty', { qty: formatRecordedAmount(row.quantity) })}
+                        </span>
+                      </span>
+                    )}
+                  </p>
+                  <p className="m-0 shrink-0 font-display text-sm tabular-nums text-ink" style={wrapStyle}>
+                    {row.price === null ? (
+                      <span data-testid="receipt-item-price-missing">{t('notebook.receiptItems.priceMissing')}</span>
+                    ) : (
+                      <span data-testid="receipt-item-price">
+                        {row.priceActual !== null ? `${t('notebook.receiptItems.listPrice')} ` : ''}
+                        {amountLabel(code, row.price)}
+                      </span>
+                    )}
+                    {row.priceActual !== null && (
+                      <span data-testid="receipt-item-actual">
+                        {` ${t('notebook.receiptItems.actualPrice')} ${amountLabel(code, row.priceActual)}`}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label={t('notebook.receiptItems.assignToAria', { name: row.name || `${index + 1}` })}
+                  data-testid="receipt-item-inline-assign-group"
+                  className="mt-1.5 flex w-full min-w-0 max-w-full flex-wrap items-center gap-1"
+                >
+                  {options.map((choice) => {
+                    const active = effective === choice;
+                    const isNamed = choice !== '共同';
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        data-noswipe
+                        data-testid={`receipt-item-assign-${index}-${choice}`}
+                        data-assignee={choice}
+                        aria-pressed={active}
+                        onClick={() => onDraftChange(index, choice)}
+                        className={`inline-flex min-h-10 min-w-0 items-center justify-center rounded-sm border px-2.5 py-1 font-hand text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                          active
+                            ? isNamed
+                              ? 'border-route bg-route font-bold text-paper'
+                              : 'border-tape-navy bg-tape-navy font-bold text-paper'
+                            : isNamed
+                              ? 'border-ink-soft/35 bg-paper-shade/35 font-medium text-ink hover:bg-paper-shade'
+                              : 'border-ink-soft/35 bg-paper font-medium text-ink-soft hover:bg-paper-shade hover:text-ink'
+                        }`}
+                      >
+                        {choice === '共同' ? t('expenseCard.shared') : choice}
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          }
           return (
             <li
               key={row.key}
@@ -143,6 +257,39 @@ function ReadOnlyReceiptItems({ view, currency, assignedTo = '共同', t }) {
           );
         })}
       </ul>
+      {interactive && dirtyCount > 0 && (
+        <div
+          data-testid="receipt-items-dirty-footer"
+          className="mt-2 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/35 bg-paper-shade/65 px-2.5 py-2"
+        >
+          <span
+            data-testid="receipt-items-dirty-count"
+            className="font-hand text-xs font-bold text-ink"
+          >
+            {t('notebook.receiptItems.dirtyCount', { count: dirtyCount })}
+          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              data-noswipe
+              data-testid="receipt-items-draft-cancel"
+              onClick={onCancelDraft}
+              className="jr-btn-paper inline-flex min-h-10 items-center justify-center rounded-sm px-3 py-1 font-hand text-xs font-bold text-ink-soft hover:bg-paper-shade hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {t('notebook.receiptItems.cancelDraft')}
+            </button>
+            <button
+              type="button"
+              data-noswipe
+              data-testid="receipt-items-draft-save"
+              onClick={onSaveDraft}
+              className="inline-flex min-h-10 items-center justify-center rounded-sm border border-route bg-route px-3 py-1 font-hand text-xs font-bold text-paper hover:bg-route/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {t('notebook.receiptItems.saveDraft')}
+            </button>
+          </div>
+        </div>
+      )}
       <p
         data-testid="receipt-items-disclaimer"
         className="m-0 break-words px-0 py-1 font-hand text-meta text-ink-muted"
@@ -174,6 +321,7 @@ function ItemsRegion({ panelId, buttonId, open, children }) {
 export default function ReceiptItemsDisclosure({
   items,
   currency = '',
+  paidAmount = '',
   scanned = false,
   identity = '',
   editable = false,
@@ -197,6 +345,24 @@ export default function ReceiptItemsDisclosure({
   const editorDrafts = Array.isArray(drafts) ? drafts : [];
   if (!view.show && !editable) return null;
 
+  const isManualEmptyAdd = editable && identity === 'manual' && editorDrafts.length === 0;
+  const toggleLabel = isManualEmptyAdd && !open
+    ? t('notebook.receiptItems.manualAddToggle')
+    : t('notebook.receiptItems.toggle');
+
+  const handleToggleClick = () => {
+    const nextOpen = !open;
+    setOpen(nextOpen);
+    if (
+      nextOpen &&
+      isManualEmptyAdd &&
+      typeof onDraftsChange === 'function'
+    ) {
+      const key = typeof nextRowKey === 'function' ? nextRowKey() : 'item-new-0';
+      onDraftsChange([createEmptyRowDraft(key)]);
+    }
+  };
+
   return (
     <div
       data-noswipe
@@ -212,12 +378,12 @@ export default function ReceiptItemsDisclosure({
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={t(open ? 'notebook.receiptItems.collapseAria' : 'notebook.receiptItems.expandAria')}
-        onClick={() => setOpen((value) => !value)}
+        onClick={handleToggleClick}
         className="jr-btn-paper flex w-full min-h-11 min-w-11 max-w-full items-center gap-2 rounded-sm px-2 py-1 text-left font-hand text-sm font-bold text-ink hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         style={{ minHeight: 44, minWidth: 44, maxWidth: '100%', whiteSpace: 'normal' }}
       >
         <Chevron open={open} />
-        <span className="min-w-0 break-words" style={wrapStyle}>{t('notebook.receiptItems.toggle')}</span>
+        <span className="min-w-0 break-words" style={wrapStyle}>{toggleLabel}</span>
       </button>
       <ItemsRegion panelId={panelId} buttonId={buttonId} open={open}>
         {!open ? null : editable ? (
@@ -230,6 +396,8 @@ export default function ReceiptItemsDisclosure({
             <ReceiptItemsEditor
               drafts={editorDrafts}
               currency={currency}
+              paidAmount={paidAmount}
+              scanned={scanned}
               errors={errors}
               onChange={onDraftsChange}
               nextRowKey={nextRowKey}
@@ -266,6 +434,8 @@ export function useSavedReceiptItems({
   scanned = false,
   identity = '',
   assignedTo = '共同',
+  people = ['共同'],
+  onSaveItems = null,
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage || i18n.language || 'zh-TW';
@@ -274,8 +444,82 @@ export function useSavedReceiptItems({
   const panelId = `${reactId}-panel`;
   const buttonId = `${reactId}-button`;
   const [open, setOpen] = useDisclosureOpen({ identity });
+  const [draftAssignees, setDraftAssignees] = useState({});
+  const [draftIdentity, setDraftIdentity] = useState(identity);
 
-  if (!view.show) return { show: false, toggle: null, panel: null, open, setOpen };
+  if (draftIdentity !== identity) {
+    setDraftIdentity(identity);
+    setDraftAssignees({});
+  }
+
+  const interactive = typeof onSaveItems === 'function' && !view.empty;
+  const savedAssignees = view.rows.map((row) => itemAssigneeChoice(row.assignedTo, assignedTo));
+  const dirtyCount = interactive
+    ? view.rows.reduce((acc, _, idx) => {
+        if (!Object.prototype.hasOwnProperty.call(draftAssignees, idx)) return acc;
+        return draftAssignees[idx] !== savedAssignees[idx] ? acc + 1 : acc;
+      }, 0)
+    : 0;
+  const hasDirtyDraft = dirtyCount > 0;
+
+  const clearDraft = () => {
+    setDraftAssignees({});
+  };
+
+  const handleDraftChange = (index, choice) => {
+    const saved = savedAssignees[index];
+    setDraftAssignees((prev) => {
+      const next = { ...prev };
+      if (choice === saved) {
+        delete next[index];
+      } else {
+        next[index] = choice;
+      }
+      return next;
+    });
+  };
+
+  const handleSaveDraft = () => {
+    if (typeof onSaveItems !== 'function' || !Array.isArray(items)) return;
+    const sourceByRowIndex = new Map();
+    view.rows.forEach((row, viewIndex) => {
+      if (
+        Object.prototype.hasOwnProperty.call(draftAssignees, viewIndex) &&
+        draftAssignees[viewIndex] !== savedAssignees[viewIndex]
+      ) {
+        const srcIdx = typeof row.sourceIndex === 'number' ? row.sourceIndex : viewIndex;
+        sourceByRowIndex.set(srcIdx, draftAssignees[viewIndex]);
+      }
+    });
+    if (sourceByRowIndex.size === 0) return;
+    const bill = itemAssigneeChoice('', assignedTo);
+    const updatedItems = items.map((raw, idx) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+      if (!sourceByRowIndex.has(idx)) return { ...raw };
+      const picked = String(sourceByRowIndex.get(idx) ?? '').trim();
+      const copy = { ...raw };
+      if (!picked || picked === bill) {
+        delete copy.assignedTo;
+      } else {
+        copy.assignedTo = picked;
+      }
+      return copy;
+    });
+    setDraftAssignees({});
+    onSaveItems(updatedItems);
+  };
+
+  if (!view.show) {
+    return {
+      show: false,
+      toggle: null,
+      panel: null,
+      open,
+      setOpen,
+      hasDirtyDraft: false,
+      clearDraft,
+    };
+  }
 
   const toggle = (
     <button
@@ -298,6 +542,14 @@ export function useSavedReceiptItems({
         {t('notebook.receiptItems.cardTab')}
       </span>
       <Chevron open={open} />
+      {!open && hasDirtyDraft && (
+        <span
+          data-testid="receipt-items-unsaved-badge"
+          className="ml-0.5 inline-flex shrink-0 items-center rounded-sm border border-stamp/40 bg-coral-soft/75 px-1.5 py-0 font-hand text-xs font-bold text-stamp"
+        >
+          {t('notebook.receiptItems.unsavedBadge')}
+        </span>
+      )}
     </button>
   );
 
@@ -310,10 +562,31 @@ export function useSavedReceiptItems({
       style={frameStyle}
     >
       <ItemsRegion panelId={panelId} buttonId={buttonId} open={open}>
-        {open ? <ReadOnlyReceiptItems view={view} currency={currency} assignedTo={assignedTo} t={t} /> : null}
+        {open ? (
+          <ReadOnlyReceiptItems
+            view={view}
+            currency={currency}
+            assignedTo={assignedTo}
+            people={people}
+            draftAssignees={interactive ? draftAssignees : null}
+            onDraftChange={interactive ? handleDraftChange : null}
+            dirtyCount={dirtyCount}
+            onCancelDraft={interactive ? clearDraft : null}
+            onSaveDraft={interactive ? handleSaveDraft : null}
+            t={t}
+          />
+        ) : null}
       </ItemsRegion>
     </div>
   );
 
-  return { show: true, toggle, panel, open, setOpen };
+  return {
+    show: true,
+    toggle,
+    panel,
+    open,
+    setOpen,
+    hasDirtyDraft,
+    clearDraft,
+  };
 }

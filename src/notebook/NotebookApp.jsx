@@ -30,7 +30,7 @@ import {
   tripMonth,
 } from '../proto/ref/refRules';
 import { ledgerHash } from '../proto/ref/refCharts';
-import { assignWholeBill } from '../proto/ref/refShares';
+import { assignExpenseItems, assignWholeBill } from '../proto/ref/refShares';
 import {
   applyDuplicateDecisions,
   createUndoState,
@@ -226,6 +226,7 @@ export default function NotebookApp({
   onRemoveSettlement,
   onSetExcludeFromSplit,
   onAssignExpense,
+  onSaveExpenseItems,
   onSaveRate,
   uiLanguage,
   onChangeUiLanguage,
@@ -629,6 +630,23 @@ export default function NotebookApp({
       )),
     }));
   }, [onAssignExpense, updateActiveMockTrip]);
+
+  const saveExpenseItems = useCallback((expense, updatedItems) => {
+    if (onSaveExpenseItems) {
+      onSaveExpenseItems(expense, updatedItems);
+      return;
+    }
+    const expenseId = expense?.id;
+    if (expenseId == null || expenseId === '') return;
+    updateActiveMockTrip((current) => ({
+      ...current,
+      expenses: (Array.isArray(current?.expenses) ? current.expenses : []).map((row) => (
+        String(row?.id) === String(expenseId)
+          ? { ...assignExpenseItems(row, updatedItems), editedAt: new Date().toISOString() }
+          : row
+      )),
+    }));
+  }, [onSaveExpenseItems, updateActiveMockTrip]);
 
   const toastPaused = toastHover || toastFocus;
   const prevScreenRef = useRef(route.screen);
@@ -1530,6 +1548,7 @@ export default function NotebookApp({
         onEditExpense={(e) => openAdd({ id: e.id })}
         onDeleteExpense={deleteExpense}
         onAssignExpense={assignExpense}
+        onSaveExpenseItems={saveExpenseItems}
       />
     );
   } else if (route.screen === 'add') {
@@ -1685,6 +1704,7 @@ export default function NotebookApp({
         onEdit={(e) => openAdd({ id: e.id })}
         onDelete={deleteExpense}
         onAssignExpense={assignExpense}
+        onSaveExpenseItems={saveExpenseItems}
         onOpenDay={(iso) => openDay(iso, 'expenses')}
       />
     );

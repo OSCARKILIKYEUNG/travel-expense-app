@@ -268,10 +268,19 @@ function applyEditRow(row, errors) {
   const copy = row.isNew ? {} : { ...raw };
   let ok = true;
   const nameField = row.fields.name;
+  const priceField = row.fields.price;
+  const parsedPrice = parseDraftAmount(priceField.text);
+  const hasPositivePrice = parsedPrice.ok && parsedPrice.value > 0;
   if (row.isNew || nameField.dirty) {
     if (nameField.text.trim() === '') {
-      pushError(errors, row.key, 'name', 'nameRequired');
-      ok = false;
+      if (hasPositivePrice) {
+        copy.name = '細項';
+        delete copy.nameEn;
+        delete copy.name_en;
+      } else {
+        pushError(errors, row.key, 'name', 'nameRequired');
+        ok = false;
+      }
     } else {
       copy.name = nameField.text;
       const original = typeof raw.name === 'string' ? raw.name : '';
@@ -281,14 +290,12 @@ function applyEditRow(row, errors) {
       }
     }
   }
-  const priceField = row.fields.price;
   if (row.isNew || priceField.dirty) {
-    const parsed = parseDraftAmount(priceField.text);
-    if (!parsed.ok) {
-      pushError(errors, row.key, 'price', parsed.reason === 'blank' ? 'priceRequired' : 'priceInvalid');
+    if (!parsedPrice.ok) {
+      pushError(errors, row.key, 'price', parsedPrice.reason === 'blank' ? 'priceRequired' : 'priceInvalid');
       ok = false;
     } else {
-      copy.price = parsed.value;
+      copy.price = parsedPrice.value;
     }
   }
   if (!applyActual(copy, raw, row.fields.priceActual, errors, row.key)) ok = false;

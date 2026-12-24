@@ -190,6 +190,7 @@ export default function ExpenseFormPricingSection({
         <PaidAmountFormula
           surface="legacy"
           subtotal={form.subtotal}
+          tax={form.tax}
           taxRefund={form.taxRefund}
           discount={form.discount}
           paidAmount={form.originalAmount}

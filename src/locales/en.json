@@ -829,7 +829,11 @@
       "defaultTripName": "Travel Diary"
     },
     "addForm": {
-      "pricingDetails": "Subtotal, tax and discounts",
+      "pricingDetails": "Tax (optional)",
+      "taxChipIncluded": "Included tax",
+      "taxChipExclusive": "Added tax",
+      "taxChipExempt": "Tax-free",
+      "taxModeGroupAria": "Tax mode",
       "backAria": "Back",
       "eyebrow": "Expense",
       "addTitle": "Add expense",
@@ -911,7 +915,9 @@
     },
     "paidFormula": {
       "equation": "Amount paid = Item subtotal + Tax refund + Discount",
+      "equationWithTax": "Amount paid = Item subtotal + Added tax + Tax refund + Discount",
       "values": "Amount paid {{paid}} · Item subtotal {{subtotal}} · Tax refund {{refund}} · Discount {{discount}}",
+      "valuesWithTax": "Amount paid {{paid}} · Item subtotal {{subtotal}} · Added tax {{tax}} · Tax refund {{refund}} · Discount {{discount}}",
       "blank": "—",
       "includedNote": "Included tax is informational and is not added to the amount paid.",
       "includedNoteAmount": "Included tax {{amount}} is informational and is not added to the amount paid.",
@@ -923,8 +929,10 @@
       "expandAria": "Show included tax",
       "collapseAria": "Hide included tax",
       "hint": "Records the tax printed inside the total. It is not added to the amount paid. You can fill it in without scanning again.",
-      "amountLabel": "Included tax (not added)",
-      "amountHint": "Info only, not added to the amount paid",
+      "amountLabel": "Included tax amount",
+      "legacyAmountLabel": "Included tax (not added)",
+      "amountHint": "For record only, not added to amount paid",
+      "legacyAmountHint": "Info only, not added to the amount paid",
       "clearAmount": "Clear included tax",
       "addRow": "Add rate",
       "clearRows": "Clear rates",
@@ -943,12 +951,17 @@
       "rowEmpty": "Enter a printed number for this row, or remove it",
       "mismatch": "The row taxes do not add up to the included tax. Check the receipt. Nothing is corrected automatically.",
       "summaryAmount": "Included tax {{amount}}",
+      "outerSummaryAmount": "Added tax {{amount}}",
       "ratesToggle": "Tax-rate details",
       "ratesExpandAria": "Show tax-rate details",
-      "ratesCollapseAria": "Hide tax-rate details"
+      "ratesCollapseAria": "Hide tax-rate details",
+      "cardRatesToggle": "Tax-rate details",
+      "cardRatesExpandAria": "Show tax-rate details",
+      "cardRatesCollapseAria": "Hide tax-rate details"
     },
     "receiptItems": {
       "toggle": "Receipt details",
+      "manualAddToggle": "+ Add line items",
       "cardTab": "Details",
       "expandAria": "Show receipt details",
       "collapseAria": "Hide receipt details",
@@ -974,11 +987,21 @@
       "priceInvalid": "Printed amount must be a number, including zero or negative",
       "actualInvalid": "Paid amount must be a number, including zero or negative, or blank to clear",
       "quantityInvalid": "Quantity must be a positive number, or blank to clear",
-      "namePlaceholder": "Item name",
+      "namePlaceholder": "Item",
+      "defaultItemName": "細項",
+      "otherItemName": "其他",
       "amountPlaceholder": "Amount",
       "assignToAria": "Assign {{name}} to",
       "splitSummaryLabel": "Split by item",
-      "billAssigneeHint": "Unmarked items follow this assignee"
+      "billAssigneeHint": "Unmarked items follow this assignee",
+      "reconcileSummary": "Items {{sum}} · Paid {{paid}} · Diff {{diff}}",
+      "reconcileAddOther": "Add Other {{amount}}",
+      "reconcileOverPaid": "Exceeds paid by {{amount}}",
+      "reconcileMatched": "Amounts match",
+      "dirtyCount": "{{count}} item(s) modified",
+      "cancelDraft": "Cancel",
+      "saveDraft": "Done",
+      "unsavedBadge": "Unsaved"
     },
     "expenseCard": {
       "scanned": "Scanned",
@@ -986,7 +1009,8 @@
       "moreActionsAria": "More actions",
       "confirmDeleteTitle": "Delete this expense?",
       "excludeFromSplit": "Not split",
-      "spendAssignLabel": "Spending for"
+      "spendAssignLabel": "Spending for",
+      "wholeBillSpendAssignLabel": "Whole bill · Spending for"
     },
     "dayView": {
       "noTitle": "No title yet",

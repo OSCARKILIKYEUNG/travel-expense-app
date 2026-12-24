@@ -114,6 +114,7 @@ export default function Ledger({
   onDelete,
   onOpenDay,
   onAssignExpense,
+  onSaveExpenseItems,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
   const isMobileTools = useMobileLedgerTools();
@@ -645,6 +646,7 @@ export default function Ledger({
                     onDelete={onDelete}
                     people={people}
                     onAssignExpense={onAssignExpense}
+                    onSaveExpenseItems={onSaveExpenseItems}
                   />
                 ))}
               </div>

@@ -10,6 +10,7 @@ import {
   withIncludedTaxAmountText,
   withIncludedTaxRow,
 } from '../../domain/includedTax';
+import { Chevron } from './ReceiptItemsDisclosure';
 
 const inputStyle = { fontSize: 16, minHeight: 44, maxWidth: '100%' };
 const buttonStyle = { minHeight: 44, minWidth: 44 };
@@ -40,14 +41,17 @@ function basisLabel(t, basis) {
 export function IncludedTaxSummary({
   includedTaxAmount,
   includedTaxBreakdown,
+  tax,
+  subtotal,
+  originalAmount,
+  receiptType,
   currency = '',
 }) {
   const { t } = useTranslation();
+  const [ratesOpen, setRatesOpen] = useState(false);
   const hasAmount = typeof includedTaxAmount === 'number' && Number.isFinite(includedTaxAmount);
   const rows = Array.isArray(includedTaxBreakdown) ? includedTaxBreakdown : [];
-  if (!hasAmount && rows.length === 0) return null;
   const code = currency ? `${currency} ` : '';
-  const mismatch = includedTaxPrintedMismatch({ includedTaxAmount, includedTaxBreakdown: rows });
 
   const containedStyle = {
     minWidth: 0,
@@ -56,18 +60,74 @@ export function IncludedTaxSummary({
     whiteSpace: 'normal',
   };
 
+  if (!hasAmount && rows.length === 0) {
+    const outerTaxNum = typeof tax === 'number' ? tax : Number(String(tax ?? '').trim());
+    const hasPositiveOuterTax = Number.isFinite(outerTaxNum) && outerTaxNum > 0;
+    const subNum = subtotal == null || subtotal === '' ? null : Number(subtotal);
+    const origNum = originalAmount == null || originalAmount === '' ? null : Number(originalAmount);
+    const isLegacyInclusive =
+      receiptType !== 'tax_exclusive' &&
+      subNum !== null &&
+      origNum !== null &&
+      Number.isFinite(subNum) &&
+      Number.isFinite(origNum) &&
+      subNum === origNum;
+    if (
+      hasPositiveOuterTax &&
+      !isLegacyInclusive &&
+      receiptType !== 'tax_inclusive' &&
+      receiptType !== 'tax_exempt'
+    ) {
+      return (
+        <div data-testid="added-tax-summary" className="mt-1 min-w-0 max-w-full break-words" style={containedStyle}>
+          <p className="m-0 min-w-0 max-w-full break-words font-display text-sm tabular-nums text-ink" style={containedStyle}>
+            {t('notebook.includedTax.outerSummaryAmount', { amount: `${code}${formatPrinted(outerTaxNum)}` })}
+          </p>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const mismatch = includedTaxPrintedMismatch({ includedTaxAmount, includedTaxBreakdown: rows });
+  const rowTaxes = rows
+    .map((r) => r?.includedTaxAmount ?? r?.taxAmount)
+    .filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const fallbackSum =
+    rowTaxes.length > 0
+      ? Math.round(rowTaxes.reduce((a, b) => a + b, 0) * 100) / 100
+      : null;
+  const summaryNum = hasAmount ? includedTaxAmount : fallbackSum;
+
   return (
     <div data-testid="included-tax-summary" className="mt-1 min-w-0 max-w-full break-words" style={containedStyle}>
-      <p className="m-0 min-w-0 max-w-full break-words font-hand text-sm font-bold text-ink" style={containedStyle}>
-        {t('notebook.includedTax.toggle')}
-      </p>
-      {hasAmount && (
+      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2" style={containedStyle}>
         <p className="m-0 min-w-0 max-w-full break-words font-display text-sm tabular-nums text-ink" style={containedStyle}>
-          {t('notebook.includedTax.summaryAmount', { amount: `${code}${formatPrinted(includedTaxAmount)}` })}
+          {summaryNum !== null
+            ? t('notebook.includedTax.summaryAmount', { amount: `${code}${formatPrinted(summaryNum)}` })
+            : t('notebook.includedTax.toggle')}
         </p>
-      )}
-      {rows.length > 0 && (
-        <ul className="m-0 min-w-0 max-w-full list-none p-0" style={containedStyle}>
+        {rows.length > 0 && (
+          <button
+            type="button"
+            data-noswipe
+            data-testid="included-tax-rates-toggle"
+            aria-expanded={ratesOpen}
+            aria-label={t(
+              ratesOpen
+                ? 'notebook.includedTax.cardRatesCollapseAria'
+                : 'notebook.includedTax.cardRatesExpandAria',
+            )}
+            onClick={() => setRatesOpen((value) => !value)}
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-sm border border-ink-soft/30 bg-paper-shade/60 px-2 py-0.5 font-hand text-xs font-bold text-ink-soft hover:bg-paper-shade hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+          >
+            <span>{t('notebook.includedTax.cardRatesToggle')}</span>
+            <Chevron open={ratesOpen} />
+          </button>
+        )}
+      </div>
+      {rows.length > 0 && ratesOpen && (
+        <ul className="m-0 mt-1 min-w-0 max-w-full list-none space-y-0.5 p-0" style={containedStyle}>
           {rows.map((row, index) => (
             <li key={`${index}-${row.ratePercent ?? ''}-${row.targetAmount ?? ''}`} data-testid="included-tax-summary-row" className="min-w-0 max-w-full break-words font-display text-sm tabular-nums text-ink-soft" style={containedStyle}>
               {row.ratePercent != null ? `${formatPrinted(row.ratePercent)}% ` : ''}
@@ -136,6 +196,9 @@ export default function IncludedTaxSection({
           <label htmlFor={amountId} className={labelClass}>
             {t('notebook.includedTax.amountLabel')}
           </label>
+          <label htmlFor={amountId} className="sr-only">
+            {t('notebook.includedTax.legacyAmountLabel')}
+          </label>
           <input
             id={amountId}
             data-testid="included-tax-amount"
@@ -157,7 +220,8 @@ export default function IncludedTaxSection({
             style={inputStyle}
           />
           <p id={amountHintId} className="m-0 mt-0.5 break-words font-hand text-meta text-ink-muted">
-            {t('notebook.includedTax.amountHint')}
+            <span>{t('notebook.includedTax.amountHint')}</span>
+            <span className="sr-only"> {t('notebook.includedTax.legacyAmountHint')}</span>
           </p>
           {amountError && (
             <p id={amountErrorId} role="alert" data-testid="included-tax-error" className="m-0 break-words text-sm text-stamp">

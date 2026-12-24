@@ -91,10 +91,14 @@ describe('receipt tax display', () => {
     renderForm();
     expect(screen.queryByTestId('paid-formula-scan')).toBeNull();
     expect(screen.queryByTestId('paid-formula-edit')).toBeNull();
-    expect(screen.getByText('已含消費稅（不另加）')).toBeTruthy();
+    expect(screen.queryByTestId('paid-formula-advanced')).toBeNull();
+    expect(screen.queryByText('已含消費稅（不另加）')).toBeNull();
+    fireEvent.click(screen.getByTestId('tax-section-toggle'));
     expect(screen.getByText('商品小計（含稅）')).toBeTruthy();
     expect(screen.queryByText('商品小計（未稅）')).toBeNull();
-    expect(screen.getByLabelText('另加消費稅')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('tax-mode-included'));
+    expect(screen.getByText('內含消費稅金額')).toBeTruthy();
+    fireEvent.change(document.getElementById('ref-subtotal'), { target: { value: '1000' } });
     const advanced = screen.getByTestId('paid-formula-advanced');
     expect(within(advanced).getByTestId('paid-formula-equation').textContent).toBe(EQUATION_ZH);
     expect(within(advanced).getByTestId('paid-formula-included-note').textContent).toContain('不加進實付');
@@ -120,17 +124,21 @@ describe('receipt tax display', () => {
       scanState: { status: 'ready', token: 'exclusive-scan', draft },
     });
     const scan = screen.getByTestId('paid-formula-scan');
-    expect(within(scan).getByTestId('paid-formula-equation').textContent).toBe(EQUATION_ZH);
+    expect(within(scan).getByTestId('paid-formula-equation').textContent).toBe(
+      '實付金額 = 商品小計 + 另加消費稅 + 退稅優惠 + 折扣',
+    );
     expect(within(scan).getByTestId('paid-formula-equation').textContent).not.toContain('含稅');
     expect(within(scan).getByTestId('paid-formula-values').textContent).toContain('2948');
     expect(within(scan).getByTestId('paid-formula-values').textContent).toContain('2680');
-    expect(within(scan).getByTestId('paid-formula-values').textContent).not.toContain('另加');
+    expect(within(scan).getByTestId('paid-formula-values').textContent).toContain('另加消費稅 268');
     expect(screen.queryByTestId('paid-formula-edit')).toBeNull();
 
     expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
     expect(screen.queryByText('商品小計（含稅）')).toBeNull();
     expect(screen.getByLabelText('另加消費稅').value).toBe('268');
-    expect(within(screen.getByTestId('paid-formula-scan')).getByTestId('paid-formula-equation').textContent).toBe(EQUATION_ZH);
+    expect(within(screen.getByTestId('paid-formula-scan')).getByTestId('paid-formula-equation').textContent).toBe(
+      '實付金額 = 商品小計 + 另加消費稅 + 退稅優惠 + 折扣',
+    );
   });
 
   it('shows the paid formula on a saved edit, with included tax outside the sum', () => {
@@ -219,11 +227,13 @@ describe('receipt tax display', () => {
     const summary = screen.getByTestId('included-tax-summary');
     expect(inside.contains(summary)).toBe(true);
     expect(summary.textContent).toContain('82');
+    expect(summary.textContent).toContain('內含消費稅');
+    expect(summary.textContent).not.toContain('含稅稅基');
+    fireEvent.click(within(summary).getByTestId('included-tax-rates-toggle'));
     expect(summary.textContent).toContain('40');
     expect(summary.textContent).toContain('42');
     expect(summary.textContent).toContain('440');
     expect(summary.textContent).toContain('575');
-    expect(summary.textContent).toContain('已含消費稅（不另加）');
     expect(plainView.container.textContent).toContain('1,015');
     expect(plainView.container.textContent).not.toContain('1,097');
     expect(plainView.container.textContent).not.toContain('933');
@@ -263,7 +273,7 @@ describe('receipt tax display', () => {
     omitted.unmount();
 
     renderCard({ ...baseCard, id: 'zero-card', includedTaxAmount: 0, includedTaxBreakdown: [] });
-    expect(screen.getByTestId('included-tax-summary').textContent).toContain('已含消費稅');
+    expect(screen.getByTestId('included-tax-summary').textContent).toContain('內含消費稅');
     expect(screen.getByTestId('included-tax-summary').textContent).toContain('0');
     cleanup();
 
@@ -286,7 +296,7 @@ describe('receipt tax display', () => {
     });
     expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
     expect(screen.getByLabelText('另加消費稅').value).toBe('268');
-    expect(within(screen.getByTestId('paid-formula-edit')).getByTestId('paid-formula-values').textContent).not.toContain('另加');
+    expect(within(screen.getByTestId('paid-formula-edit')).getByTestId('paid-formula-values').textContent).toContain('另加消費稅 268');
     fireEvent.click(screen.getByTestId('form-save'));
     const additive = onSave.mock.calls[0][0];
     expect(additive.originalAmount).toBe(2948);
@@ -369,6 +379,7 @@ describe('receipt tax display', () => {
     }));
     const row = screen.getByTestId('expense-ledger-lawson');
     expect(within(row).getByTestId('included-tax-summary').textContent).toContain('82');
+    fireEvent.click(within(row).getByTestId('included-tax-rates-toggle'));
     expect(within(row).getByTestId('included-tax-summary').textContent).toContain('40');
     expect(within(row).getByTestId('included-tax-summary').textContent).toContain('42');
     expect(within(row).getByTestId('saved-tax-refund').textContent).toContain('-15');
@@ -410,7 +421,9 @@ describe('receipt tax display', () => {
     });
     expect(screen.getByText('Item subtotal (before tax)')).toBeTruthy();
     expect(screen.queryByText('Item subtotal (tax included)')).toBeNull();
-    expect(within(screen.getByTestId('paid-formula-edit')).getByTestId('paid-formula-equation').textContent).toBe(EQUATION_EN);
+    expect(within(screen.getByTestId('paid-formula-edit')).getByTestId('paid-formula-equation').textContent).toBe(
+      'Amount paid = Item subtotal + Added tax + Tax refund + Discount',
+    );
   });
 
   it('uses the exclusive subtotal label on the legacy pricing form and the included label otherwise', () => {

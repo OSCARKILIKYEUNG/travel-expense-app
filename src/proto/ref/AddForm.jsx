@@ -13,7 +13,7 @@ import { formatNotebookDate } from './refLogic';
 import IncludedTaxSection from './IncludedTaxSection';
 import PaidAmountFormula from './PaidAmountFormula';
 import { readIncludedTaxDisplayAmount } from './paidAmountFormula';
-import ReceiptItemsDisclosure from './ReceiptItemsDisclosure';
+import ReceiptItemsDisclosure, { Chevron } from './ReceiptItemsDisclosure';
 import { clearDraftAssignees, commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
 import { resolveReceiptItemSource } from './receiptItemsDisplay';
 import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer, defaultPayer, defaultTime, saveBlockReason } from './refRules';
@@ -37,6 +37,54 @@ const CATEGORY_WASH_SHAPE = {
   娛樂: 2,
   其他: 3,
 };
+
+function deriveInitialTaxChip(source) {
+  if (!source || typeof source !== 'object') return null;
+  const incAmt = source.includedTaxAmount ?? source.included_tax_amount;
+  const incRows = source.includedTaxBreakdown ?? source.included_tax_breakdown;
+  if (
+    (typeof incAmt === 'number' && Number.isFinite(incAmt) && incAmt > 0) ||
+    (Array.isArray(incRows) && incRows.length > 0) ||
+    source.receiptType === 'tax_inclusive'
+  ) {
+    return 'included';
+  }
+  const outerTax = Number(source.tax);
+  const sub = source.subtotal == null || source.subtotal === '' ? null : Number(source.subtotal);
+  const orig =
+    source.originalAmount == null || source.originalAmount === ''
+      ? null
+      : Number(source.originalAmount);
+  const isLegacyInclusive =
+    source.receiptType !== 'tax_exclusive' &&
+    sub !== null &&
+    orig !== null &&
+    Number.isFinite(sub) &&
+    Number.isFinite(orig) &&
+    sub === orig;
+  if (
+    source.receiptType === 'tax_exclusive' ||
+    (Number.isFinite(outerTax) && outerTax > 0 && !isLegacyInclusive)
+  ) {
+    return 'exclusive';
+  }
+  if (source.receiptType === 'tax_exempt') {
+    return 'exempt';
+  }
+  return null;
+}
+
+function isUntouchedBlankManualDrafts(drafts, identity) {
+  if (identity !== 'manual' || !Array.isArray(drafts) || drafts.length !== 1) return false;
+  const row = drafts[0];
+  if (!row || row.kind !== 'edit' || !row.isNew) return false;
+  return (
+    !String(row.fields?.name?.text ?? '').trim() &&
+    !String(row.fields?.price?.text ?? '').trim() &&
+    !String(row.fields?.priceActual?.text ?? '').trim() &&
+    !String(row.fields?.quantity?.text ?? '').trim()
+  );
+}
 
 /**
  * Add / edit expense form:
@@ -200,10 +248,20 @@ export default function AddForm({
     identity: taxIdentity,
     draft: createIncludedTaxDraft(taxSource),
   }));
+  const [taxChip, setTaxChip] = useState(() => deriveInitialTaxChip(taxSource));
+  const [userPickedChip, setUserPickedChip] = useState(false);
+  const [explicitZeroTax, setExplicitZeroTax] = useState(false);
+  const [explicitZeroIncludedTax, setExplicitZeroIncludedTax] = useState(false);
   const [taxErrors, setTaxErrors] = useState([]);
   const [taxReveal, setTaxReveal] = useState(0);
 
-  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    const val = e.target.value;
+    if (k === 'tax') {
+      setExplicitZeroTax(false);
+    }
+    setF((s) => ({ ...s, [k]: val }));
+  };
   const amt = Number(f.amount) || 0;
   const activeRate = Number(rate) > 0 ? Number(rate) : 0.0526;
   const hkd = f.currency === 'HKD' ? amt : Math.round(amt * activeRate);
@@ -347,7 +405,10 @@ export default function AddForm({
   const submit = (e) => {
     if (e) e.preventDefault();
     if (composingRef.current > 0) return;
-    const committed = commitItemDrafts(itemBundle.drafts, { sourceCount: itemBundle.sourceCount });
+    const effectiveItemDrafts = isUntouchedBlankManualDrafts(itemBundle.drafts, itemSource.identity)
+      ? []
+      : itemBundle.drafts;
+    const committed = commitItemDrafts(effectiveItemDrafts, { sourceCount: itemBundle.sourceCount });
     const activeTaxDraft = taxBundle.identity === taxIdentity ? taxBundle.draft : createIncludedTaxDraft(taxSource);
     const taxCommit = commitIncludedTaxDraft(activeTaxDraft);
     if (!committed.ok || !taxCommit.ok) {
@@ -356,6 +417,7 @@ export default function AddForm({
         setItemReveal((count) => count + 1);
       }
       if (!taxCommit.ok) {
+        setPricingOpen(true);
         setTaxErrors(taxCommit.errors);
         setTaxReveal((count) => count + 1);
       }
@@ -364,8 +426,14 @@ export default function AddForm({
     if (itemErrors.length) setItemErrors([]);
     if (taxErrors.length) setTaxErrors([]);
     if (!valid) return;
+    const shouldForceZeroTax =
+      explicitZeroTax ||
+      (Boolean(initial) &&
+        Number(initial.tax) !== 0 &&
+        String(f.tax ?? '').trim() === '');
     const payload = {
       ...f,
+      ...(shouldForceZeroTax ? { tax: 0 } : {}),
       originalAmount: amt,
       hkdAmount: hkd,
       store: f.store.trim(),
@@ -380,15 +448,20 @@ export default function AddForm({
       else if (restoredForm && Array.isArray(restoredForm.items)) payload.items = restoredForm.items;
       else if (Array.isArray(activeDraft?.items)) payload.items = activeDraft.items;
     }
-    if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
+    if (explicitZeroIncludedTax) {
+      payload.includedTaxAmount = 0;
+      payload.includedTaxBreakdown = [];
+    } else if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
       payload.includedTaxAmount = taxCommit.patch.includedTaxAmount;
     } else {
       delete payload.includedTaxAmount;
     }
-    if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxBreakdown')) {
-      payload.includedTaxBreakdown = taxCommit.patch.includedTaxBreakdown;
-    } else {
-      delete payload.includedTaxBreakdown;
+    if (!explicitZeroIncludedTax) {
+      if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxBreakdown')) {
+        payload.includedTaxBreakdown = taxCommit.patch.includedTaxBreakdown;
+      } else {
+        delete payload.includedTaxBreakdown;
+      }
     }
     if (isBatchEdit) {
       delete payload.id;
@@ -398,7 +471,10 @@ export default function AddForm({
 
   const stageAndBack = () => {
     if (composingRef.current > 0) return;
-    const committed = commitItemDrafts(itemBundle.drafts, { sourceCount: itemBundle.sourceCount });
+    const effectiveItemDrafts = isUntouchedBlankManualDrafts(itemBundle.drafts, itemSource.identity)
+      ? []
+      : itemBundle.drafts;
+    const committed = commitItemDrafts(effectiveItemDrafts, { sourceCount: itemBundle.sourceCount });
     const activeTaxDraft = taxBundle.identity === taxIdentity ? taxBundle.draft : createIncludedTaxDraft(taxSource);
     const taxCommit = commitIncludedTaxDraft(activeTaxDraft);
     if (!committed.ok || !taxCommit.ok) {
@@ -407,6 +483,7 @@ export default function AddForm({
         setItemReveal((count) => count + 1);
       }
       if (!taxCommit.ok) {
+        setPricingOpen(true);
         setTaxErrors(taxCommit.errors);
         setTaxReveal((count) => count + 1);
       }
@@ -415,8 +492,14 @@ export default function AddForm({
     if (itemErrors.length) setItemErrors([]);
     if (taxErrors.length) setTaxErrors([]);
     if (!valid) return;
+    const shouldForceZeroTax =
+      explicitZeroTax ||
+      (Boolean(initial) &&
+        Number(initial.tax) !== 0 &&
+        String(f.tax ?? '').trim() === '');
     const payload = {
       ...f,
+      ...(shouldForceZeroTax ? { tax: 0 } : {}),
       originalAmount: amt,
       hkdAmount: hkd,
       store: f.store.trim(),
@@ -430,15 +513,20 @@ export default function AddForm({
     else if (Array.isArray(f.items)) payload.items = f.items;
     else if (restoredForm && Array.isArray(restoredForm.items)) payload.items = restoredForm.items;
     else if (Array.isArray(activeDraft?.items)) payload.items = activeDraft.items;
-    if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
+    if (explicitZeroIncludedTax) {
+      payload.includedTaxAmount = 0;
+      payload.includedTaxBreakdown = [];
+    } else if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxAmount')) {
       payload.includedTaxAmount = taxCommit.patch.includedTaxAmount;
     } else {
       delete payload.includedTaxAmount;
     }
-    if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxBreakdown')) {
-      payload.includedTaxBreakdown = taxCommit.patch.includedTaxBreakdown;
-    } else {
-      delete payload.includedTaxBreakdown;
+    if (!explicitZeroIncludedTax) {
+      if (Object.prototype.hasOwnProperty.call(taxCommit.patch, 'includedTaxBreakdown')) {
+        payload.includedTaxBreakdown = taxCommit.patch.includedTaxBreakdown;
+      } else {
+        delete payload.includedTaxBreakdown;
+      }
     }
     delete payload.id;
     batchContext?.onStageAndBack?.(payload);
@@ -479,24 +567,87 @@ export default function AddForm({
   }
   if (taxBundle.identity !== taxIdentity) {
     setTaxBundle({ identity: taxIdentity, draft: createIncludedTaxDraft(taxSource) });
+    setTaxChip(deriveInitialTaxChip(taxSource));
+    setUserPickedChip(false);
+    setExplicitZeroTax(false);
+    setExplicitZeroIncludedTax(false);
     if (taxErrors.length) setTaxErrors([]);
   }
   const taxDraft = taxBundle.identity === taxIdentity ? taxBundle.draft : createIncludedTaxDraft(taxSource);
   const receiptTypeEvidence = String(
     restoredForm?.receiptType || initial?.receiptType || (!initial && activeDraft?.receiptType) || '',
   ).trim();
-  const subtotalLabel = receiptTypeEvidence === 'tax_exclusive'
+  const isExclusiveMode = userPickedChip
+    ? taxChip === 'exclusive'
+    : receiptTypeEvidence === 'tax_exclusive';
+  const subtotalLabel = isExclusiveMode
     ? t('notebook.addForm.subtotalExclusiveLabel')
     : t('notebook.addForm.subtotalInclusiveLabel');
+  const showIncludedTaxInput = userPickedChip
+    ? taxChip === 'included'
+    : Boolean(taxSource) && taxChip !== 'exempt';
+  const showOuterTaxInput = userPickedChip
+    ? taxChip === 'exclusive'
+    : Boolean(taxSource) && taxChip !== 'exempt';
+  const handleSelectTaxChip = (chip) => {
+    const nextChip = taxChip === chip ? null : chip;
+    setTaxChip(nextChip);
+    setUserPickedChip(true);
+    if (nextChip === 'included') {
+      setExplicitZeroTax(true);
+      setExplicitZeroIncludedTax(false);
+      setF((s) => ({ ...s, tax: 0 }));
+      setTaxBundle((current) => {
+        const prevText = String(current.draft?.amount?.text ?? '').trim();
+        const shouldBlank = explicitZeroIncludedTax && prevText === '0';
+        return {
+          ...current,
+          identity: taxIdentity,
+          draft: shouldBlank
+            ? { ...current.draft, amount: { text: '', mode: 'unknown' } }
+            : current.draft,
+        };
+      });
+    } else if (nextChip === 'exclusive') {
+      setExplicitZeroTax(false);
+      setExplicitZeroIncludedTax(true);
+      setF((s) => ({ ...s, tax: s.tax === 0 || s.tax === '0' ? '' : s.tax }));
+      setTaxBundle((current) => ({
+        ...current,
+        identity: taxIdentity,
+        draft: {
+          amount: { text: '0', mode: 'edited' },
+          rows: [],
+          rowsTouched: Array.isArray(current.draft?.rows) && current.draft.rows.length > 0 ? true : Boolean(current.draft?.rowsTouched),
+        },
+      }));
+      if (taxErrors.length) setTaxErrors([]);
+    } else {
+      setExplicitZeroTax(true);
+      setExplicitZeroIncludedTax(true);
+      setF((s) => ({ ...s, tax: 0 }));
+      setTaxBundle((current) => ({
+        ...current,
+        identity: taxIdentity,
+        draft: {
+          amount: { text: '0', mode: 'edited' },
+          rows: [],
+          rowsTouched: Array.isArray(current.draft?.rows) && current.draft.rows.length > 0 ? true : Boolean(current.draft?.rowsTouched),
+        },
+      }));
+      if (taxErrors.length) setTaxErrors([]);
+    }
+  };
   const paidFormula = {
     subtotal: f.subtotal,
+    tax: f.tax,
     taxRefund: f.taxRefund,
     discount: f.discount,
     paidAmount: f.amount,
     includedTaxAmount: readIncludedTaxDisplayAmount(taxDraft),
     receiptType: receiptTypeEvidence,
   };
-  const editableItems = itemSource.identity !== 'manual';
+  const editableItems = true;
   const activeItemDrafts =
     itemBundle.identity === itemSource.identity
       ? itemBundle.drafts
@@ -956,88 +1107,141 @@ export default function AddForm({
 
       {/* Optional receipt accounting is grouped after the primary fields. */}
       <div className="jr-taped-card relative min-w-0 space-y-3 bg-paper p-3.5">
-        <details open={pricingOpen} onToggle={(event) => setPricingOpen(event.currentTarget.open)} className="jr-pricing-details">
-          <summary className="min-h-11 cursor-pointer font-semibold text-route">
-            {t('notebook.addForm.pricingDetails')}
+        <details
+          open={pricingOpen}
+          onToggle={(event) => setPricingOpen(event.currentTarget.open)}
+          className="jr-pricing-details"
+        >
+          <summary
+            data-testid="tax-section-toggle"
+            onClick={(event) => {
+              event.preventDefault();
+              setPricingOpen((open) => !open);
+            }}
+            className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-hand text-sm font-bold text-route"
+          >
+            <span>{t('notebook.addForm.pricingDetails')}</span>
+            <Chevron open={pricingOpen} />
           </summary>
-        <div className="grid min-w-0 grid-cols-2 gap-2">
-          <div className="min-w-0">
-            <label htmlFor="ref-subtotal" className={label}>
-              {subtotalLabel}
-            </label>
-            <input
-              id="ref-subtotal"
-              type="number"
-              value={f.subtotal}
-              onChange={set('subtotal')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="ref-tax" className={label}>
-              {t('notebook.addForm.taxLabel')}
-            </label>
-            <input
-              id="ref-tax"
-              type="number"
-              value={f.tax}
-              onChange={set('tax')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="ref-refund" className={label}>
-              {t('notebook.addForm.taxRefundLabel')}
-            </label>
-            <input
-              id="ref-refund"
-              type="number"
-              value={f.taxRefund}
-              onChange={set('taxRefund')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="ref-discount" className={label}>
-              {t('notebook.addForm.discountLabel')}
-            </label>
-            <input
-              id="ref-discount"
-              type="number"
-              value={f.discount}
-              onChange={set('discount')}
-              className={`${field} font-display tabular-nums`}
-            />
-          </div>
-        </div>
+          {pricingOpen && (
+            <div className="mt-2.5 min-w-0 space-y-3">
+              <div
+                role="group"
+                aria-label={t('notebook.addForm.taxModeGroupAria')}
+                data-testid="tax-mode-group"
+                className="flex min-w-0 flex-wrap items-center gap-1.5"
+              >
+                {[
+                  { id: 'included', label: t('notebook.addForm.taxChipIncluded'), testId: 'tax-mode-included' },
+                  { id: 'exclusive', label: t('notebook.addForm.taxChipExclusive'), testId: 'tax-mode-exclusive' },
+                  { id: 'exempt', label: t('notebook.addForm.taxChipExempt'), testId: 'tax-mode-exempt' },
+                ].map((chip) => {
+                  const active = taxChip === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      data-testid={chip.testId}
+                      aria-pressed={active}
+                      onClick={() => handleSelectTaxChip(chip.id)}
+                      className={`inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-sm border px-3 py-1.5 font-hand text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route ${
+                        active
+                          ? 'border-route bg-route text-paper'
+                          : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
 
+              {showIncludedTaxInput && (
+                <IncludedTaxSection
+                  key={`included:${taxIdentity}`}
+                  draft={taxDraft}
+                  currency={f.currency}
+                  errors={taxErrors}
+                  revealToken={taxReveal}
+                  onChange={(draft) => {
+                    setExplicitZeroIncludedTax(false);
+                    setTaxBundle((current) => ({ ...current, identity: taxIdentity, draft }));
+                    setTaxErrors((existing) => (existing.length ? commitIncludedTaxDraft(draft).errors : existing));
+                  }}
+                  nextRowKey={() => {
+                    taxRowSeq.current += 1;
+                    return `included-tax-new-${taxRowSeq.current}`;
+                  }}
+                  composingRef={composingRef}
+                />
+              )}
+
+              <div className="grid min-w-0 grid-cols-2 gap-2">
+                <div className="min-w-0">
+                  <label htmlFor="ref-subtotal" className={label}>
+                    {subtotalLabel}
+                  </label>
+                  <input
+                    id="ref-subtotal"
+                    type="number"
+                    value={f.subtotal}
+                    onChange={set('subtotal')}
+                    className={`${field} font-display tabular-nums`}
+                  />
+                </div>
+                {showOuterTaxInput && (
+                  <div className="min-w-0">
+                    <label htmlFor="ref-tax" className={label}>
+                      {t('notebook.addForm.taxLabel')}
+                    </label>
+                    <input
+                      id="ref-tax"
+                      type="number"
+                      value={f.tax}
+                      onChange={set('tax')}
+                      className={`${field} font-display tabular-nums`}
+                    />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <label htmlFor="ref-refund" className={label}>
+                    {t('notebook.addForm.taxRefundLabel')}
+                  </label>
+                  <input
+                    id="ref-refund"
+                    type="number"
+                    value={f.taxRefund}
+                    onChange={set('taxRefund')}
+                    className={`${field} font-display tabular-nums`}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="ref-discount" className={label}>
+                    {t('notebook.addForm.discountLabel')}
+                  </label>
+                  <input
+                    id="ref-discount"
+                    type="number"
+                    value={f.discount}
+                    onChange={set('discount')}
+                    className={`${field} font-display tabular-nums`}
+                  />
+                </div>
+              </div>
+
+              <PaidAmountFormula
+                surface={initial ? 'edit' : activeDraft ? 'scan' : 'advanced'}
+                {...paidFormula}
+              />
+            </div>
+          )}
         </details>
-        <IncludedTaxSection
-          key={`included:${taxIdentity}`}
-          draft={taxDraft}
-          currency={f.currency}
-          errors={taxErrors}
-          revealToken={taxReveal}
-          onChange={(draft) => {
-            setTaxBundle((current) => ({ ...current, identity: taxIdentity, draft }));
-            setTaxErrors((existing) => (existing.length ? commitIncludedTaxDraft(draft).errors : existing));
-          }}
-          nextRowKey={() => {
-            taxRowSeq.current += 1;
-            return `included-tax-new-${taxRowSeq.current}`;
-          }}
-          composingRef={composingRef}
-        />
-
-        <PaidAmountFormula
-          surface={initial ? 'edit' : activeDraft ? 'scan' : 'advanced'}
-          {...paidFormula}
-        />
 
         <ReceiptItemsDisclosure
           key={itemSource.identity}
           items={itemSource.items}
-          currency={itemSource.currency}
+          currency={itemSource.currency || f.currency}
+          paidAmount={f.amount}
           scanned={itemSource.scanned}
           identity={itemSource.identity}
           editable={editableItems}

@@ -8,7 +8,7 @@ import i18n from '../../i18n';
 import AddForm from './AddForm';
 import ExpenseCard from './ExpenseCard';
 import Ledger from './Ledger';
-import { assignWholeBill } from './refShares';
+import { assignExpenseItems, assignWholeBill } from './refShares';
 
 const people = ['共同', 'OSCAR', 'BARBIE'];
 
@@ -184,5 +184,115 @@ describe('AddForm whole-bill spending assign', () => {
     expect(payload.payer).toBe('BARBIE');
     expect(Array.isArray(payload.items)).toBe(true);
     expect(payload.items.every((item) => !Object.prototype.hasOwnProperty.call(item, 'assignedTo'))).toBe(true);
+  });
+});
+
+describe('Inline per-item assignment in ledger 明細', () => {
+  it('stages draft changes without saving, supports 取消 and 完成 with editedAt, shows 未儲存 when collapsed, and resets draft on 整張單 tap', () => {
+    const baseExpense = {
+      ...mixedBill(),
+      assignedTo: '共同',
+      excludeFromSplit: false,
+      includedTaxAmount: 82,
+      includedTaxBreakdown: [{ ratePercent: 10, targetAmount: 900, basis: 'gross', includedTaxAmount: 82 }],
+      items: [
+        { name: 'M號米蘭套餐', price: 1120 },
+        { name: 'S號冰拿鐵', price: 400 },
+        { name: '大豆肉三明治', price: 590 },
+      ],
+    };
+    const onSaveExpenseItems = vi.fn();
+    const onAssignExpense = vi.fn();
+
+    function Harness() {
+      const [expenses, setExpenses] = useState([baseExpense]);
+      return createElement(Ledger, {
+        trip: {
+          name: '東京',
+          startDate: '2026-12-18',
+          endDate: '2026-12-20',
+          settings: { people, budget: null },
+          expenses,
+        },
+        onScan: () => {},
+        onAdd: () => {},
+        onEdit: () => {},
+        onDelete: () => {},
+        onOpenDay: () => {},
+        onAssignExpense: (exp, person) => {
+          onAssignExpense(exp, person);
+          setExpenses((prev) =>
+            prev.map((row) =>
+              String(row.id) === String(exp.id)
+                ? { ...assignWholeBill(row, person), editedAt: new Date().toISOString() }
+                : row,
+            ),
+          );
+        },
+        onSaveExpenseItems: (exp, updatedItems) => {
+          onSaveExpenseItems(exp, updatedItems);
+          setExpenses((prev) =>
+            prev.map((row) =>
+              String(row.id) === String(exp.id)
+                ? { ...assignExpenseItems(row, updatedItems), editedAt: new Date().toISOString() }
+                : row,
+            ),
+          );
+        },
+      });
+    }
+
+    render(createElement(I18nextProvider, { i18n }, createElement(Harness)));
+
+    // Expand 明細
+    const toggle = screen.getByTestId('receipt-items-toggle');
+    fireEvent.click(toggle);
+
+    // Whole-bill control is labeled 整張單 花費歸屬 when items exist
+    expect(screen.getByTestId('expense-spend-assign-label').textContent).toBe('整張單 花費歸屬');
+    expect(screen.queryByTestId('receipt-items-dirty-footer')).toBeNull();
+
+    // Tap item 0 -> OSCAR and item 1 -> BARBIE (draft only, no immediate save)
+    fireEvent.click(screen.getByTestId('receipt-item-assign-0-OSCAR'));
+    fireEvent.click(screen.getByTestId('receipt-item-assign-1-BARBIE'));
+    expect(onSaveExpenseItems).not.toHaveBeenCalled();
+    expect(screen.getByTestId('receipt-items-dirty-count').textContent).toBe('已修改 2 項');
+
+    // Collapse 明細 while dirty -> preserves draft and shows 未儲存 badge
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByTestId('receipt-items-unsaved-badge').textContent).toBe('未儲存');
+    expect(onSaveExpenseItems).not.toHaveBeenCalled();
+
+    // Re-open 明細 -> draft is still there; tap 取消 to discard draft
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('receipt-items-unsaved-badge')).toBeNull();
+    expect(screen.getByTestId('receipt-items-dirty-count').textContent).toBe('已修改 2 項');
+    fireEvent.click(screen.getByTestId('receipt-items-draft-cancel'));
+    expect(screen.queryByTestId('receipt-items-dirty-footer')).toBeNull();
+    expect(screen.getByTestId('receipt-item-assign-0-共同').getAttribute('aria-pressed')).toBe('true');
+
+    // Stage item 0 -> OSCAR, then tap whole-bill BARBIE -> clears unsaved item draft and calls onAssignExpense
+    fireEvent.click(screen.getByTestId('receipt-item-assign-0-OSCAR'));
+    expect(screen.getByTestId('receipt-items-dirty-count').textContent).toBe('已修改 1 項');
+    fireEvent.click(screen.getByTestId('expense-spend-assign-BARBIE'));
+    expect(onAssignExpense).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('receipt-items-dirty-footer')).toBeNull();
+
+    // Stage item 1 -> OSCAR and item 2 -> 共同, then tap 完成 -> commits once with editedAt
+    fireEvent.click(screen.getByTestId('receipt-item-assign-1-OSCAR'));
+    fireEvent.click(screen.getByTestId('receipt-item-assign-2-共同'));
+    expect(screen.getByTestId('receipt-items-dirty-count').textContent).toBe('已修改 2 項');
+    fireEvent.click(screen.getByTestId('receipt-items-draft-save'));
+    expect(onSaveExpenseItems).toHaveBeenCalledTimes(1);
+    const [savedExp, updatedItems] = onSaveExpenseItems.mock.calls[0];
+    const result = { ...assignExpenseItems(savedExp, updatedItems), editedAt: new Date().toISOString() };
+    expect(result.payer).toBe('BARBIE');
+    expect(result.hkdAmount).toBe(105.5);
+    expect(result.includedTaxBreakdown).toEqual(baseExpense.includedTaxBreakdown);
+    expect(Boolean(result.editedAt)).toBe(true);
+    expect(result.items[0].assignedTo).toBeUndefined();
+    expect(result.items[1].assignedTo).toBe('OSCAR');
+    expect(result.items[2].assignedTo).toBe('共同');
   });
 });

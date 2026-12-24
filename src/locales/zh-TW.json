@@ -829,7 +829,11 @@
       "defaultTripName": "旅遊手札"
     },
     "addForm": {
-      "pricingDetails": "商品小計、稅項及折扣",
+      "pricingDetails": "稅項（選填）",
+      "taxChipIncluded": "內含消費稅",
+      "taxChipExclusive": "外加消費稅",
+      "taxChipExempt": "免稅",
+      "taxModeGroupAria": "稅項類型",
       "backAria": "返回",
       "eyebrow": "記帳",
       "addTitle": "新增記錄",
@@ -911,7 +915,9 @@
     },
     "paidFormula": {
       "equation": "實付金額 = 商品小計 + 退稅優惠 + 折扣",
+      "equationWithTax": "實付金額 = 商品小計 + 另加消費稅 + 退稅優惠 + 折扣",
       "values": "實付金額 {{paid}} · 商品小計 {{subtotal}} · 退稅優惠 {{refund}} · 折扣 {{discount}}",
+      "valuesWithTax": "實付金額 {{paid}} · 商品小計 {{subtotal}} · 另加消費稅 {{tax}} · 退稅優惠 {{refund}} · 折扣 {{discount}}",
       "blank": "—",
       "includedNote": "已含消費稅只作說明，不加進實付。",
       "includedNoteAmount": "已含消費稅 {{amount}} 只作說明，不加進實付。",
@@ -923,8 +929,10 @@
       "expandAria": "展開已含消費稅",
       "collapseAria": "收合已含消費稅",
       "hint": "只記錄收據印出的內稅，不會加到實付。可手動補上，不用再掃描。",
-      "amountLabel": "已含消費稅（不另加）",
-      "amountHint": "只顯示，不加進實付",
+      "amountLabel": "內含消費稅金額",
+      "legacyAmountLabel": "已含消費稅（不另加）",
+      "amountHint": "只作記錄，不加進實付",
+      "legacyAmountHint": "只顯示，不加進實付",
       "clearAmount": "清除已含消費稅",
       "addRow": "新增稅率",
       "clearRows": "清除稅率",
@@ -942,13 +950,18 @@
       "rowTaxInvalid": "列內稅要是數字，或留空",
       "rowEmpty": "請填此列印出的數字，或移除此列",
       "mismatch": "分列內稅加總與已含消費稅不一致。請對收據，不會自動改正。",
-      "summaryAmount": "已含消費稅 {{amount}}",
+      "summaryAmount": "內含消費稅 {{amount}}",
+      "outerSummaryAmount": "外加消費稅 {{amount}}",
       "ratesToggle": "稅率分項",
       "ratesExpandAria": "展開稅率分項",
-      "ratesCollapseAria": "收合稅率分項"
+      "ratesCollapseAria": "收合稅率分項",
+      "cardRatesToggle": "稅率明細",
+      "cardRatesExpandAria": "展開稅率明細",
+      "cardRatesCollapseAria": "收合稅率明細"
     },
     "receiptItems": {
       "toggle": "收據明細",
+      "manualAddToggle": "＋ 新增細項",
       "cardTab": "明細",
       "expandAria": "展開收據明細",
       "collapseAria": "收合收據明細",
@@ -974,11 +987,21 @@
       "priceInvalid": "列印金額要是數字，可以是 0 或負數",
       "actualInvalid": "實付金額要是數字，可以是 0 或負數，或留空清除",
       "quantityInvalid": "數量要是正數，或留空清除",
-      "namePlaceholder": "項目名稱",
+      "namePlaceholder": "細項",
+      "defaultItemName": "細項",
+      "otherItemName": "其他",
       "amountPlaceholder": "金額",
       "assignToAria": "明細歸屬：{{name}}",
       "splitSummaryLabel": "已分項",
-      "billAssigneeHint": "未指定明細依此歸屬"
+      "billAssigneeHint": "未指定明細依此歸屬",
+      "reconcileSummary": "細項合計 {{sum}} · 實付 {{paid}} · 差額 {{diff}}",
+      "reconcileAddOther": "加入其他 {{amount}}",
+      "reconcileOverPaid": "超過實付 {{amount}}",
+      "reconcileMatched": "金額相符",
+      "dirtyCount": "已修改 {{count}} 項",
+      "cancelDraft": "取消",
+      "saveDraft": "完成",
+      "unsavedBadge": "未儲存"
     },
     "expenseCard": {
       "scanned": "掃描",
@@ -986,7 +1009,8 @@
       "moreActionsAria": "更多動作",
       "confirmDeleteTitle": "刪除這筆消費？",
       "excludeFromSplit": "不分帳",
-      "spendAssignLabel": "花費歸屬"
+      "spendAssignLabel": "花費歸屬",
+      "wholeBillSpendAssignLabel": "整張單 花費歸屬"
     },
     "dayView": {
       "noTitle": "尚無標題",

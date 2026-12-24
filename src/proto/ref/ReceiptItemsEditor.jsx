@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   createEmptyRowDraft,
   itemAssigneeChoice,
+  parseDraftAmount,
   withDraftAssignee,
   withDraftField,
   withoutDraftRow,
@@ -108,6 +109,8 @@ function onRowKeyDown(event) {
 export default function ReceiptItemsEditor({
   drafts,
   currency = '',
+  paidAmount = '',
+  scanned = false,
   errors = [],
   onChange,
   nextRowKey,
@@ -181,6 +184,45 @@ export default function ReceiptItemsEditor({
     const neighbor = next[index] || next[index - 1] || null;
     focusRef.current = neighbor ? neighbor.key : 'add';
     onChange(next);
+  };
+
+  const paidParsed = parseDraftAmount(paidAmount);
+  const paidNum = paidParsed.ok && paidParsed.value > 0 ? paidParsed.value : null;
+  let itemsSumRaw = 0;
+  let hasValidItemPrice = false;
+  for (const row of editRows) {
+    const actualField = row.fields?.priceActual;
+    const priceField = row.fields?.price;
+    if (actualField?.present && String(actualField.text ?? '').trim() !== '') {
+      const parsedActual = parseDraftAmount(actualField.text);
+      if (parsedActual.ok) {
+        itemsSumRaw += parsedActual.value;
+        hasValidItemPrice = true;
+        continue;
+      }
+    }
+    const parsedPrice = parseDraftAmount(priceField?.text);
+    if (parsedPrice.ok) {
+      itemsSumRaw += parsedPrice.value;
+      hasValidItemPrice = true;
+    }
+  }
+  const itemsSum = Math.round(itemsSumRaw * 100) / 100;
+  const showReconciliation = editRows.length > 0 && paidNum !== null && (!scanned || hasValidItemPrice);
+  const reconcileDiff = showReconciliation ? Math.round((paidNum - itemsSum) * 100) / 100 : 0;
+  const reconcileCode = String(currency || '').trim() || (editRows[0] ? rowCurrency(editRows[0], '') : '');
+  const fmtMoney = (val) => {
+    const clean = Object.is(val, -0) ? '0' : String(val);
+    return reconcileCode ? `${reconcileCode} ${clean}` : clean;
+  };
+  const addOtherRow = () => {
+    if (!(reconcileDiff > 0)) return;
+    const key = typeof nextRowKey === 'function' ? nextRowKey() : `item-other-${Date.now()}`;
+    const empty = createEmptyRowDraft(key);
+    const named = withDraftField([empty], key, 'name', t('notebook.receiptItems.otherItemName'))[0];
+    const priced = withDraftField([named], key, 'price', String(reconcileDiff))[0];
+    focusRef.current = key;
+    onChange([...list, priced]);
   };
 
   const compositionHandlers = {
@@ -336,15 +378,6 @@ export default function ReceiptItemsEditor({
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  data-testid="receipt-item-remove"
-                  onClick={() => removeRow(row.key)}
-                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm border border-ink-soft px-3 py-2 text-left font-hand text-sm font-bold text-ink"
-                  style={buttonStyle}
-                >
-                  {t('notebook.receiptItems.removeRow')}
-                </button>
               </div>
               {showActual && (
                 <div className="min-w-0" style={wrapStyle}>
@@ -400,14 +433,14 @@ export default function ReceiptItemsEditor({
                   )}
                 </div>
               )}
-              <div className="flex min-w-0 max-w-full items-center justify-end">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 pt-0.5">
                 {useCompactSelect ? (
                   <select
                     data-testid="receipt-item-assignee-select"
                     aria-label={assignAriaLabel}
                     value={selectedAssignee}
                     onChange={(event) => selectAssignee(event.target.value)}
-                    className="box-border min-h-9 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-route"
+                    className="box-border min-h-9 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus-visible:ring-route"
                   >
                     {rowOptions.map((choice) => (
                       <option key={choice} value={choice}>
@@ -449,11 +482,68 @@ export default function ReceiptItemsEditor({
                     })}
                   </div>
                 )}
+                <button
+                  type="button"
+                  data-testid="receipt-item-remove"
+                  onClick={() => removeRow(row.key)}
+                  className="ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm border border-ink-soft px-3 py-2 text-left font-hand text-sm font-bold text-ink"
+                  style={buttonStyle}
+                >
+                  {t('notebook.receiptItems.removeRow')}
+                </button>
               </div>
             </li>
           );
         })}
       </ul>
+      {showReconciliation && (
+        <div
+          data-testid="receipt-items-reconciliation"
+          className="mt-2 min-w-0 max-w-full space-y-1.5 rounded-sm border border-ink-soft/35 bg-paper-shade/55 px-2.5 py-2"
+          style={wrapStyle}
+        >
+          <p
+            data-testid="receipt-items-reconcile-summary"
+            className="m-0 break-words font-display text-xs tabular-nums text-ink"
+            style={wrapStyle}
+          >
+            {t('notebook.receiptItems.reconcileSummary', {
+              sum: fmtMoney(itemsSum),
+              paid: fmtMoney(paidNum),
+              diff: fmtMoney(reconcileDiff),
+            })}
+          </p>
+          {reconcileDiff > 0 && (
+            <button
+              type="button"
+              data-noswipe
+              data-testid="receipt-items-add-other"
+              onClick={addOtherRow}
+              className="jr-btn-paper inline-flex min-h-10 items-center justify-center rounded-sm px-2.5 py-1 font-hand text-xs font-bold text-route hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {t('notebook.receiptItems.reconcileAddOther', { amount: fmtMoney(reconcileDiff) })}
+            </button>
+          )}
+          {reconcileDiff < 0 && (
+            <p
+              data-testid="receipt-items-over-warning"
+              className="m-0 break-words font-hand text-xs font-bold text-stamp"
+              style={wrapStyle}
+            >
+              {t('notebook.receiptItems.reconcileOverPaid', { amount: fmtMoney(Math.abs(reconcileDiff)) })}
+            </p>
+          )}
+          {reconcileDiff === 0 && (
+            <p
+              data-testid="receipt-items-match"
+              className="m-0 break-words font-hand text-xs text-ink-soft"
+              style={wrapStyle}
+            >
+              {t('notebook.receiptItems.reconcileMatched')}
+            </p>
+          )}
+        </div>
+      )}
       <button
         id={addId}
         type="button"
