@@ -440,7 +440,7 @@ export default function ReceiptItemsEditor({
                     aria-label={assignAriaLabel}
                     value={selectedAssignee}
                     onChange={(event) => selectAssignee(event.target.value)}
-                    className="box-border min-h-9 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus-visible:ring-route"
+                    className="box-border min-h-8 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus-visible:ring-route"
                   >
                     {rowOptions.map((choice) => (
                       <option key={choice} value={choice}>
@@ -466,7 +466,7 @@ export default function ReceiptItemsEditor({
                           data-assignee={choice}
                           aria-pressed={active}
                           onClick={() => selectAssignee(choice)}
-                          className={`inline-flex min-h-9 min-w-11 max-w-[6.5rem] items-center justify-center truncate border-r border-ink-soft/30 px-2.5 py-1 font-hand text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
+                          className={`inline-flex min-h-8 min-w-11 max-w-[6.5rem] items-center justify-center truncate border-r border-ink-soft/30 px-2.5 py-0.5 font-hand text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
                             active
                               ? isNamed
                                 ? 'bg-route font-bold text-paper'
