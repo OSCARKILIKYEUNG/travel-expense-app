@@ -341,7 +341,8 @@ describe('receipt line disclosure', () => {
   it('arrives with an async draft collapsed, and a new receipt does not inherit the open state', () => {
     const firstItems = [{ name: '第一樣', price: 15 }];
     const { rerender } = renderForm();
-    expect(screen.queryByTestId('receipt-items-toggle')).toBeNull();
+    expect(screen.getByTestId('receipt-items-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByTestId('receipt-items-toggle').textContent).toContain('＋ 新增細項');
 
     const first = {
       id: 'scan-a',
@@ -506,8 +507,11 @@ describe('receipt line disclosure', () => {
   });
 
   it('keeps a blank manual add hidden, can add lines on a saved edit, and does not invent amounts for unusable scan rows', () => {
-    renderForm();
-    expect(screen.queryByTestId('receipt-items-toggle')).toBeNull();
+    const emptyManual = renderForm();
+    expect(screen.getByTestId('receipt-items-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByTestId('receipt-items-toggle').textContent).toContain('＋ 新增細項');
+    expect(screen.getByTestId('receipt-items-panel').hasAttribute('hidden')).toBe(true);
+    emptyManual.unmount();
 
     const manual = renderForm({
       initial: {

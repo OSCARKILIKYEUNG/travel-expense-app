@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
@@ -105,6 +105,8 @@ describe('expense ticket sticker', () => {
     expect(inside.contains(screen.getByTestId('receipt-items'))).toBe(true);
     expect(inside.contains(screen.getByTestId('saved-adjustments'))).toBe(true);
     expect(summary.textContent).toContain('82');
+    expect(summary.textContent).not.toContain('含稅稅基');
+    fireEvent.click(within(summary).getByTestId('included-tax-rates-toggle'));
     expect(summary.textContent).toContain('40');
     expect(summary.textContent).toContain('42');
     expect(view.container.textContent).toContain('1,015');

@@ -9,9 +9,23 @@ function storedAdjustment(value) {
   return String(number);
 }
 
+function parseFiniteTerm(value) {
+  if (value == null) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const number = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(number)) return null;
+  return number;
+}
+
+function hasNonZeroTerm(value) {
+  const number = parseFiniteTerm(value);
+  return number !== null && number !== 0;
+}
+
 export default function PaidAmountFormula({
   surface,
   subtotal,
+  tax,
   taxRefund,
   discount,
   paidAmount,
@@ -19,6 +33,13 @@ export default function PaidAmountFormula({
   receiptType,
 }) {
   const { t } = useTranslation();
+  const shouldShow =
+    hasNonZeroTerm(subtotal) ||
+    hasNonZeroTerm(tax) ||
+    hasNonZeroTerm(taxRefund) ||
+    hasNonZeroTerm(discount);
+  if (!shouldShow) return null;
+
   const described = describePaidAmountFormula({
     subtotal,
     taxRefund,
@@ -27,6 +48,9 @@ export default function PaidAmountFormula({
     includedTaxAmount,
     receiptType,
   });
+  const hasOuterTax = hasNonZeroTerm(tax);
+  const taxNum = parseFiniteTerm(tax);
+  const taxText = taxNum === null ? null : Object.is(taxNum, -0) ? '0' : String(taxNum);
   const blank = t('notebook.paidFormula.blank');
   const note = described.includedTaxText == null
     ? t('notebook.paidFormula.includedNote')
@@ -35,15 +59,23 @@ export default function PaidAmountFormula({
   return (
     <div data-testid={`paid-formula-${surface}`} className="min-w-0 space-y-0.5">
       <p data-testid="paid-formula-equation" className="m-0 break-words font-sans text-sm text-ink">
-        {t('notebook.paidFormula.equation')}
+        {hasOuterTax ? t('notebook.paidFormula.equationWithTax') : t('notebook.paidFormula.equation')}
       </p>
       <p data-testid="paid-formula-values" className="m-0 break-words font-display text-sm tabular-nums text-ink">
-        {t('notebook.paidFormula.values', {
-          paid: described.paidText ?? blank,
-          subtotal: described.subtotalText ?? blank,
-          refund: described.taxRefundText ?? blank,
-          discount: described.discountText ?? blank,
-        })}
+        {hasOuterTax
+          ? t('notebook.paidFormula.valuesWithTax', {
+              paid: described.paidText ?? blank,
+              subtotal: described.subtotalText ?? blank,
+              tax: taxText ?? blank,
+              refund: described.taxRefundText ?? blank,
+              discount: described.discountText ?? blank,
+            })
+          : t('notebook.paidFormula.values', {
+              paid: described.paidText ?? blank,
+              subtotal: described.subtotalText ?? blank,
+              refund: described.taxRefundText ?? blank,
+              discount: described.discountText ?? blank,
+            })}
       </p>
       <p data-testid="paid-formula-included-note" className="m-0 break-words text-sm text-ink-soft">
         {note}

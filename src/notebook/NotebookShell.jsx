@@ -24,7 +24,7 @@ import {
   refRateToForeignPerHome,
   tripRate,
 } from './tripRate';
-import { assignWholeBill } from '../proto/ref/refShares';
+import { assignExpenseItems, assignWholeBill } from '../proto/ref/refShares';
 import { routeScannedSave, useReceiptScan } from './useReceiptScan';
 
 function useOptionalAuth() {
@@ -425,6 +425,17 @@ export default function NotebookShell() {
     )));
   }, [setExpenses]);
 
+  const handleSaveExpenseItems = useCallback((expense, updatedItems) => {
+    const expenseId = expense?.id;
+    if (expenseId == null || expenseId === '') return;
+    const editedAt = new Date().toISOString();
+    setExpenses((prev) => (prev || []).map((row) => (
+      String(row?.id) === String(expenseId)
+        ? { ...assignExpenseItems(row, updatedItems), editedAt }
+        : row
+    )));
+  }, [setExpenses]);
+
   const handleRemoveSettlement = useCallback(
     (id) => {
       if (!currentTripId) return false;
@@ -487,6 +498,7 @@ export default function NotebookShell() {
       onRemoveSettlement={handleRemoveSettlement}
       onSetExcludeFromSplit={handleSetExcludeFromSplit}
       onAssignExpense={handleAssignExpense}
+      onSaveExpenseItems={handleSaveExpenseItems}
       onSaveRate={handleSaveRate}
       uiLanguage={uiLanguage}
       onChangeUiLanguage={handleChangeUiLanguage}

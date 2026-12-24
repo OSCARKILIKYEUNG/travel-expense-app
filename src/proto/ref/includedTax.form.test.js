@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fromRefExpense } from '../../adapters/refDataAdapter';
 import i18n from '../../i18n';
 import { buildExpenseFromAI } from '../../services/AIService';
 import AddForm from './AddForm';
@@ -272,6 +273,8 @@ describe('included tax editor', () => {
     })));
     const summary = screen.getByTestId('included-tax-summary');
     expect(summary.textContent).toContain('82');
+    expect(summary.textContent).not.toContain('含稅稅基');
+    fireEvent.click(within(summary).getByTestId('included-tax-rates-toggle'));
     expect(summary.textContent).toContain('10%');
     expect(summary.textContent).toContain('440');
     expect(summary.textContent).toContain('40');
@@ -290,5 +293,86 @@ describe('included tax editor', () => {
     })));
     expect(screen.getByTestId('included-tax-summary').textContent).toContain('Included tax');
     expect(screen.getByTestId('included-tax-summary').textContent).toContain('82');
+  });
+
+  it('supports the 3-chip tax toggle in 稅項（選填）, persists explicit 0 when switching/unselecting on edit, and shows 1-line outer tax summary on card', () => {
+    // 1. Default manual add hides 已含消費稅 and PaidAmountFormula until 稅項（選填） is opened
+    const manual = renderForm();
+    expect(screen.queryByTestId('included-tax')).toBeNull();
+    expect(screen.queryByTestId('paid-formula-advanced')).toBeNull();
+    fireEvent.click(screen.getByTestId('tax-section-toggle'));
+    expect(screen.getByTestId('tax-mode-included').textContent).toBe('內含消費稅');
+    expect(screen.getByTestId('tax-mode-exclusive').textContent).toBe('外加消費稅');
+    expect(screen.getByTestId('tax-mode-exempt').textContent).toBe('免稅');
+    manual.unmount();
+
+    // 2. Switching from 內含消費稅 to 外加消費稅 on edit explicitly sets includedTaxAmount: 0 and clears breakdown
+    const existingIncluded = {
+      ...lawson(),
+      id: 'switch-to-exclusive',
+      store: 'Lawson',
+      date: '2026-10-22',
+      category: '飲食',
+    };
+    const edit1 = renderForm({ initial: existingIncluded });
+    expect(screen.getByTestId('tax-mode-included').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('tax-mode-exclusive'));
+    expect(screen.getByTestId('tax-mode-exclusive').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
+    expect(screen.queryByTestId('included-tax')).toBeNull();
+    fireEvent.change(screen.getByLabelText('另加消費稅'), { target: { value: '100' } });
+    expect(screen.getByTestId('paid-formula-equation').textContent).toBe(
+      '實付金額 = 商品小計 + 另加消費稅 + 退稅優惠 + 折扣',
+    );
+    fireEvent.click(screen.getByTestId('form-save'));
+    const savedExclusivePayload = edit1.onSave.mock.calls[0][0];
+    expect(savedExclusivePayload.includedTaxAmount).toBe(0);
+    expect(savedExclusivePayload.includedTaxBreakdown).toEqual([]);
+    const persistedExclusive = fromRefExpense(savedExclusivePayload, { existing: existingIncluded, rate: 0.0526 });
+    expect(persistedExclusive.includedTaxAmount).toBe(0);
+    expect(persistedExclusive.tax).toBe(100);
+    edit1.unmount();
+
+    // 3. Switching from 外加消費稅 to 內含消費稅 (or 免稅 / unselecting) explicitly sets tax: 0 so resolveNumericField never retains old tax
+    const existingExclusive = {
+      id: 'switch-to-included',
+      store: 'Outer Tax Shop',
+      originalAmount: 1100,
+      subtotal: 1000,
+      tax: 100,
+      currency: 'JPY',
+      receiptType: 'tax_exclusive',
+      date: '2026-10-22',
+      category: '飲食',
+    };
+    const edit2 = renderForm({ initial: existingExclusive });
+    expect(screen.getByTestId('tax-mode-exclusive').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('tax-mode-included'));
+    expect(screen.getByTestId('tax-mode-included').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(screen.getByTestId('included-tax-amount'), { target: { value: '100' } });
+    fireEvent.click(screen.getByTestId('form-save'));
+    const savedIncludedPayload = edit2.onSave.mock.calls[0][0];
+    expect(savedIncludedPayload.tax).toBe(0);
+    expect(savedIncludedPayload.includedTaxAmount).toBe(100);
+    const persistedIncluded = fromRefExpense(savedIncludedPayload, { existing: existingExclusive, rate: 0.0526 });
+    expect(persistedIncluded.tax).toBe(0);
+    expect(persistedIncluded.includedTaxAmount).toBe(100);
+
+    // Tapping active chip unselects it and sets both tax: 0 and includedTaxAmount: 0
+    fireEvent.click(screen.getByTestId('tax-mode-included'));
+    expect(screen.getByTestId('tax-mode-included').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByTestId('form-save'));
+    const unselectedPayload = edit2.onSave.mock.calls[1][0];
+    expect(unselectedPayload.tax).toBe(0);
+    expect(unselectedPayload.includedTaxAmount).toBe(0);
+    edit2.unmount();
+
+    // 4. Outer-tax ExpenseCard shows 1-line 外加消費稅 summary
+    render(createElement(I18nextProvider, { i18n }, createElement(ExpenseCard, {
+      expense: { ...existingExclusive, hkdAmount: 58 },
+      onEdit: () => {},
+      onDelete: () => {},
+    })));
+    expect(screen.getByTestId('added-tax-summary').textContent).toBe('外加消費稅 JPY 100');
   });
 });

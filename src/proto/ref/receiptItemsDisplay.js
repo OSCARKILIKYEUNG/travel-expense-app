@@ -96,6 +96,7 @@ function presentItem(item, lang, index) {
   if (!name && price === null && priceActual === null && quantity === null) return null;
   return {
     key: `line-${index}`,
+    sourceIndex: index,
     name,
     price,
     priceActual,

@@ -14,6 +14,8 @@ export default function SpendAssignControl({
   people = ['共同'],
   selected = '',
   mixed = false,
+  wholeBill = false,
+  hasPendingDraft = false,
   onSelect,
   groupId,
   testIdPrefix = 'spend-assign',
@@ -23,18 +25,19 @@ export default function SpendAssignControl({
   const options = spendAssignOptions(people);
   const useSelect = spendAssignUsesSelect(options);
   const label = t('notebook.expenseCard.spendAssignLabel');
+  const visibleLabel = wholeBill
+    ? t('notebook.expenseCard.wholeBillSpendAssignLabel')
+    : label;
   const mixedLabel = t('notebook.receiptItems.splitSummaryLabel');
   const pressed = mixed ? '' : String(selected ?? '').trim() || '共同';
 
   const choose = (person) => {
-    if (!mixed && person === pressed) return;
+    if (!mixed && !hasPendingDraft && person === pressed) return;
     onSelect?.(person);
   };
 
   const pillClass = (active, isNamed) =>
-    `inline-flex ${
-      compact ? 'min-h-9 px-2 py-1' : 'min-h-10 px-2 py-1'
-    } min-w-0 max-w-[6.5rem] shrink items-center justify-center truncate whitespace-nowrap border-r border-ink-soft/30 font-hand text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
+    `inline-flex min-h-6 px-2 py-0.5 leading-tight min-w-0 max-w-[6.5rem] shrink items-center justify-center truncate whitespace-nowrap border-r border-ink-soft/30 font-hand text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
       active
         ? isNamed
           ? 'bg-route font-bold text-paper'
@@ -51,11 +54,12 @@ export default function SpendAssignControl({
     >
       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
         <span
+          data-testid={`${testIdPrefix}-label`}
           className={`shrink-0 whitespace-nowrap font-hand font-bold text-ink-soft ${
             compact ? 'text-xs' : 'text-sm'
           }`}
         >
-          {label}
+          {visibleLabel}
         </span>
         {mixed && (
           <span
@@ -76,9 +80,7 @@ export default function SpendAssignControl({
             const next = event.target.value;
             if (next) choose(next);
           }}
-          className={`box-border ${
-            compact ? 'min-h-9' : 'min-h-10'
-          } min-w-0 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-1 font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-route`}
+          className="box-border min-h-6 min-w-0 max-w-full truncate rounded-sm border border-ink-soft/55 bg-paper px-2.5 py-0 leading-tight font-hand text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-route"
         >
           {mixed && (
             <option value="" disabled>

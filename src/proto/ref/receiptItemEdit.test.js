@@ -630,4 +630,67 @@ describe('editable receipt lines', () => {
     expect(onChange).toHaveBeenCalledTimes(3);
     expect(onChange.mock.calls[2][0][0].fields.assignedTo.text).toBe('KEN');
   });
+
+  it('supports manual add item lines (＋ 新增細項), amount-only rows defaulting to 細項, and reconciliation with 加入其他', () => {
+    const onSave = vi.fn();
+    render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(AddForm, {
+          defaultDate: '2026-10-22',
+          people: ['共同', 'OSCAR', 'BARBIE'],
+          onCancel: () => {},
+          onSave,
+        }),
+      ),
+    );
+
+    // 1. Collapsed by default with ＋ 新增細項 on manual add
+    const toggle = screen.getByTestId('receipt-items-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('＋ 新增細項');
+
+    // Enter paid amount and store
+    fireEvent.change(screen.getByTestId('form-amount'), { target: { value: '1000' } });
+    fireEvent.change(document.getElementById('ref-store'), { target: { value: '便利店' } });
+
+    // Tapping ＋ 新增細項 expands editor AND immediately adds the first blank item row
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(editorRows()).toHaveLength(1);
+    const firstNameInput = screen.getByTestId('receipt-item-name');
+    expect(firstNameInput.getAttribute('placeholder')).toBe('細項');
+
+    // 2. Enter amount-only (600) leaving name blank -> reconciliation bar shows diff 400 and 加入其他 JPY 400
+    fireEvent.change(screen.getByTestId('receipt-item-price-input'), { target: { value: '600' } });
+    expect(screen.getByTestId('receipt-items-reconcile-summary').textContent).toBe(
+      '細項合計 JPY 600 · 實付 JPY 1000 · 差額 JPY 400',
+    );
+    const addOtherBtn = screen.getByTestId('receipt-items-add-other');
+    expect(addOtherBtn.textContent).toBe('加入其他 JPY 400');
+
+    // 3. Tapping 加入其他 JPY 400 appends { name: '其他', price: 400 } and shows 金額相符
+    fireEvent.click(addOtherBtn);
+    expect(editorRows()).toHaveLength(2);
+    expect(screen.getByTestId('receipt-items-reconcile-summary').textContent).toBe(
+      '細項合計 JPY 1000 · 實付 JPY 1000 · 差額 JPY 0',
+    );
+    expect(screen.getByTestId('receipt-items-match').textContent).toBe('金額相符');
+
+    // 4. If items sum > paid amount, shows 超過實付 warning without changing paid amount
+    const secondPriceInput = screen.getAllByTestId('receipt-item-price-input')[1];
+    fireEvent.change(secondPriceInput, { target: { value: '550' } });
+    expect(screen.getByTestId('receipt-items-over-warning').textContent).toBe('超過實付 JPY 150');
+    expect(screen.getByTestId('form-amount').value).toBe('1000');
+
+    // Set second row back to 400 and save -> row 0 defaults name to '細項', row 1 is '其他'
+    fireEvent.change(secondPriceInput, { target: { value: '400' } });
+    fireEvent.click(screen.getByTestId('form-save'));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0].items).toEqual([
+      { name: '細項', price: 600 },
+      { name: '其他', price: 400 },
+    ]);
+  });
 });

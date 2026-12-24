@@ -199,6 +199,7 @@ export default function DayView({
   onEditExpense,
   onDeleteExpense,
   onAssignExpense,
+  onSaveExpenseItems,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
   const handleScan = (targetIso) => {
@@ -400,6 +401,7 @@ export default function DayView({
               onEdit={onEditExpense}
               onDelete={onDeleteExpense}
               onAssignExpense={onAssignExpense}
+              onSaveExpenseItems={onSaveExpenseItems}
             />
           </section>
         </div>
@@ -1458,6 +1460,7 @@ function DayExpenses({
   onEdit,
   onDelete,
   onAssignExpense,
+  onSaveExpenseItems,
 }) {
   const { t } = useTranslation();
   const [person, setPerson] = useState('全部');
@@ -1542,6 +1545,7 @@ function DayExpenses({
             onDelete={onDelete}
             people={people}
             onAssignExpense={onAssignExpense}
+            onSaveExpenseItems={onSaveExpenseItems}
           />
         ))}
         {shown.length === 0 &&

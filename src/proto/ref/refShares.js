@@ -149,6 +149,30 @@ export function assignWholeBill(expense, nextAssignee) {
 }
 
 /**
+ * Update per-item spending assignments on `expense`.
+ * Returns a new expense with updated `items` while preserving `payer`,
+ * `excludeFromSplit`, `includedTaxBreakdown`, `hkdAmount`, `assignedTo`,
+ * and all other fields.
+ */
+export function assignExpenseItems(expense, updatedItems) {
+  const source = expense && typeof expense === 'object' ? expense : {};
+  if (!Array.isArray(updatedItems)) return { ...source };
+  const bill = cardAssigneeBucket(source);
+  const items = updatedItems.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const copy = { ...item };
+    const raw = String(copy.assignedTo ?? '').trim();
+    if (!raw || raw === bill) {
+      delete copy.assignedTo;
+    } else {
+      copy.assignedTo = raw;
+    }
+    return copy;
+  });
+  return { ...source, items };
+}
+
+/**
  * HKD buckets for one expense. Line items with their own named assignee (not 共同, not blank)
  * move that item's HKD share out of the card. The remainder stays on the card assignee.
  * A blank card assignee is always 共同 — never the first person in `people`.

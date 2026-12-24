@@ -101,6 +101,7 @@ export default function ExpenseCard({
   onEdit,
   onDelete,
   onAssignExpense,
+  onSaveExpenseItems,
   people,
 }) {
   const { t } = useTranslation();
@@ -110,6 +111,11 @@ export default function ExpenseCard({
     scanned: isKnownScan(expense),
     identity: expense?.id != null ? String(expense.id) : 'expense',
     assignedTo: expense?.assignedTo,
+    people,
+    onSaveItems:
+      typeof onSaveExpenseItems === 'function'
+        ? (updatedItems) => onSaveExpenseItems(expense, updatedItems)
+        : null,
   });
   const [menu, setMenu] = useState(false);
   const [menuBox, setMenuBox] = useState(null);
@@ -385,6 +391,10 @@ export default function ExpenseCard({
             <IncludedTaxSummary
               includedTaxAmount={expense?.includedTaxAmount}
               includedTaxBreakdown={expense?.includedTaxBreakdown}
+              tax={expense?.tax}
+              subtotal={expense?.subtotal}
+              originalAmount={expense?.originalAmount}
+              receiptType={expense?.receiptType}
               currency={readSourceCurrency(expense)}
             />
             <SavedAdjustments taxRefund={expense?.taxRefund} discount={expense?.discount} />
@@ -397,9 +407,14 @@ export default function ExpenseCard({
                   people={people}
                   selected={expense?.assignedTo}
                   mixed={billSplitByItems(expense)}
+                  wholeBill={Array.isArray(expense?.items) && expense.items.length > 0}
+                  hasPendingDraft={Boolean(receiptItems.hasDirtyDraft)}
                   compact
                   testIdPrefix="expense-spend-assign"
-                  onSelect={(person) => onAssignExpense(expense, person)}
+                  onSelect={(person) => {
+                    receiptItems.clearDraft?.();
+                    onAssignExpense(expense, person);
+                  }}
                 />
               </div>
             )}
