@@ -56,7 +56,7 @@ function shareMonthDay(dateKey) {
   return `${month}/${day}`;
 }
 
-const CATEGORY_DONUT_FILL = {
+export const CATEGORY_DONUT_FILL = {
   飲食: 'rgb(var(--c-coral) / 0.72)',
   交通: 'rgb(var(--c-route) / 0.72)',
   購物: 'rgb(var(--c-sakura) / 0.78)',
@@ -99,11 +99,338 @@ function formatNetAmount(net, code) {
   return net > 0 ? `+${formatted}` : `−${formatted}`;
 }
 
+const DONUT_VIEWBOX_WIDTH = 320;
+const DONUT_VIEWBOX_HEIGHT = 180;
+const DONUT_CX = 160;
+const DONUT_CY = 90;
+const DONUT_OUTER_RADIUS = 60;
+const DONUT_INNER_RADIUS = 46;
+const DONUT_VIEWBOX_PAD_X = 6;
+
 function polarToCartesian(cx, cy, r, angleRad) {
   return {
     x: Number((cx + r * Math.cos(angleRad)).toFixed(2)),
     y: Number((cy + r * Math.sin(angleRad)).toFixed(2)),
   };
+}
+
+export function estimateSvgTextWidth(text, { fontSize = 12, letterSpacing = 0 } = {}) {
+  const str = String(text || '');
+  if (!str) return 0;
+  let width = 0;
+  for (const ch of str) {
+    if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch)) {
+      width += fontSize * 1.02;
+    } else if (ch === ' ') {
+      width += fontSize * 0.34;
+    } else if (/[iIlj1!|.,:'/\-]/.test(ch)) {
+      width += fontSize * 0.42;
+    } else if (/[mwMW&%@QOGD]/.test(ch)) {
+      width += fontSize * 0.78;
+    } else if (/[A-Z0-9]/.test(ch)) {
+      width += fontSize * 0.65;
+    } else {
+      width += fontSize * 0.58;
+    }
+  }
+  if (str.length > 1 && letterSpacing) {
+    width += (str.length - 1) * letterSpacing;
+  }
+  return Number(width.toFixed(2));
+}
+
+function computeHorizontalPlacement(item, labelY) {
+  const { side, p1, p2, isCompact } = item;
+  const dy = Math.abs(labelY - DONUT_CY);
+  const ringClearance = DONUT_OUTER_RADIUS + (isCompact ? 3 : 4.5);
+  const ringSpanAtY =
+    dy < ringClearance
+      ? Math.sqrt(ringClearance * ringClearance - dy * dy)
+      : 16;
+  const shelfGap = isCompact ? 4 : 7.5;
+  const minFromCenter = Math.max(ringSpanAtY + shelfGap, 22);
+  const elbowStep = isCompact ? 3.5 : 5.5;
+  const textGap = isCompact ? 2.5 : 3;
+
+  if (side === 'right') {
+    const minElbowX = DONUT_CX + ringSpanAtY + 1.5;
+    const naturalElbowX =
+      Math.abs(labelY - p2.y) <= 2.5
+        ? Math.max(p2.x, minElbowX)
+        : Math.max(p1.x + 2, minElbowX);
+    const naturalEndX = Math.min(
+      DONUT_VIEWBOX_WIDTH - 64,
+      Math.max(naturalElbowX + elbowStep, DONUT_CX + minFromCenter),
+    );
+    const naturalLabelX = naturalEndX + textGap;
+    const minAllowedLabelX = Math.max(p1.x + 4, DONUT_CX + ringSpanAtY + 3);
+    const availableAtNatural = DONUT_VIEWBOX_WIDTH - DONUT_VIEWBOX_PAD_X - naturalLabelX;
+    return {
+      naturalElbowX,
+      naturalEndX,
+      naturalLabelX,
+      minAllowedLabelX,
+      availableAtNatural,
+      textGap,
+    };
+  }
+
+  const maxElbowX = DONUT_CX - ringSpanAtY - 1.5;
+  const naturalElbowX =
+    Math.abs(labelY - p2.y) <= 2.5
+      ? Math.min(p2.x, maxElbowX)
+      : Math.min(p1.x - 2, maxElbowX);
+  const naturalEndX = Math.max(
+    64,
+    Math.min(naturalElbowX - elbowStep, DONUT_CX - minFromCenter),
+  );
+  const naturalLabelX = naturalEndX - textGap;
+  const maxAllowedLabelX = Math.min(p1.x - 4, DONUT_CX - ringSpanAtY - 3);
+  const availableAtNatural = naturalLabelX - DONUT_VIEWBOX_PAD_X;
+  return {
+    naturalElbowX,
+    naturalEndX,
+    naturalLabelX,
+    maxAllowedLabelX,
+    availableAtNatural,
+    textGap,
+  };
+}
+
+function layoutSideLabels(items) {
+  if (items.length === 0) return [];
+  const sorted = [...items].sort((a, b) => a.rawY - b.rawY);
+  const n = sorted.length;
+
+  const minYs = sorted.map((it) => (it.multiline ? 16 : 14));
+  const maxYs = sorted.map((it) =>
+    it.multiline ? DONUT_VIEWBOX_HEIGHT - 16 : DONUT_VIEWBOX_HEIGHT - 14,
+  );
+  const topHalves = sorted.map((it) => (it.multiline ? 15 : 11));
+  const bottomHalves = sorted.map((it) => (it.multiline ? 15 : 11));
+
+  const rawGaps = [];
+  let totalReqSpan = 0;
+  for (let i = 1; i < n; i += 1) {
+    const gap = bottomHalves[i - 1] + topHalves[i];
+    rawGaps.push(gap);
+    totalReqSpan += gap;
+  }
+
+  const availableSpan = Math.max(1, maxYs[n - 1] - minYs[0]);
+  const scale = totalReqSpan > availableSpan ? availableSpan / totalReqSpan : 1;
+  const gaps = rawGaps.map((g) => g * scale);
+
+  const ys = sorted.map((item, idx) =>
+    Math.min(maxYs[idx], Math.max(minYs[idx], item.rawY)),
+  );
+
+  for (let i = 1; i < n; i += 1) {
+    if (ys[i] < ys[i - 1] + gaps[i - 1]) {
+      ys[i] = ys[i - 1] + gaps[i - 1];
+    }
+  }
+
+  if (ys[n - 1] > maxYs[n - 1]) {
+    ys[n - 1] = maxYs[n - 1];
+  }
+  for (let i = n - 2; i >= 0; i -= 1) {
+    if (ys[i] > ys[i + 1] - gaps[i]) {
+      ys[i] = ys[i + 1] - gaps[i];
+    }
+  }
+
+  if (ys[0] < minYs[0]) {
+    ys[0] = minYs[0];
+    for (let i = 1; i < n; i += 1) {
+      if (ys[i] < ys[i - 1] + gaps[i - 1]) {
+        ys[i] = ys[i - 1] + gaps[i - 1];
+      }
+    }
+  }
+
+  return sorted.map((item, idx) => ({
+    ...item,
+    labelY: Number(ys[idx].toFixed(2)),
+  }));
+}
+
+function layoutAndWrapSide(sideItems) {
+  if (sideItems.length === 0) return [];
+  const withInitialWrap = sideItems.map((item) => {
+    const { availableAtNatural } = computeHorizontalPlacement(item, item.rawY);
+    const multiline =
+      item.singleLineWidth > availableAtNatural - 4 || item.singleLineWidth > 95;
+    return { ...item, multiline };
+  });
+
+  let laidOut = layoutSideLabels(withInitialWrap);
+
+  let changed = false;
+  const rechecked = laidOut.map((item) => {
+    if (item.multiline) return item;
+    const { availableAtNatural } = computeHorizontalPlacement(item, item.labelY);
+    if (item.singleLineWidth > availableAtNatural - 4) {
+      changed = true;
+      return { ...item, multiline: true };
+    }
+    return item;
+  });
+
+  if (changed) {
+    laidOut = layoutSideLabels(rechecked);
+  }
+  return laidOut;
+}
+
+export function buildCategoryDonutModel(cats, total, displayCategory = (c) => c) {
+  let currentAngle = -Math.PI / 2;
+  const segments = (cats || []).map((row) => {
+    const fraction = total > 0 ? row.total / total : 0;
+    const span = fraction * Math.PI * 2;
+    const startAngle = currentAngle;
+    const endAngle = currentAngle + span;
+    currentAngle = endAngle;
+    return {
+      ...row,
+      fraction,
+      startAngle,
+      endAngle,
+      d: buildAnnularSectorPath(
+        DONUT_CX,
+        DONUT_CY,
+        DONUT_OUTER_RADIUS,
+        DONUT_INNER_RADIUS,
+        startAngle,
+        endAngle,
+      ),
+      fill: CATEGORY_DONUT_FILL[row.cat] || CATEGORY_DONUT_FILL.其他,
+    };
+  });
+
+  const meaningful = segments.filter((seg) => seg.pct >= 3 && seg.fraction >= 0.025);
+  const rawCallouts = meaningful.map((seg) => {
+    const isSingleFull = segments.length === 1 || seg.fraction >= 0.999;
+    const anchorAngle = isSingleFull
+      ? -Math.PI / 6
+      : seg.startAngle + (seg.endAngle - seg.startAngle) / 2;
+    const cosA = Math.cos(anchorAngle);
+    const side = cosA >= -1e-6 ? 'right' : 'left';
+    const categoryName = displayCategory(seg.cat);
+    const pctText = `${seg.pct}%`;
+    const labelText = `${categoryName} ${pctText}`;
+    const isCompact = labelText.length >= 12 || categoryName.length >= 9;
+    const letterSpacingNum = categoryName.length >= 11 ? -0.35 : isCompact ? -0.25 : 0;
+    const letterSpacing = letterSpacingNum ? String(letterSpacingNum) : undefined;
+    const singleLineWidth = estimateSvgTextWidth(labelText, {
+      fontSize: 12,
+      letterSpacing: letterSpacingNum,
+    });
+    const nameWidth = estimateSvgTextWidth(categoryName, {
+      fontSize: 12,
+      letterSpacing: letterSpacingNum,
+    });
+    const pctWidth = estimateSvgTextWidth(pctText, { fontSize: 12, letterSpacing: 0 });
+    const twoLineWidth = Number(Math.max(nameWidth, pctWidth).toFixed(2));
+    const radialOffset = isCompact ? 4.5 : 7;
+    const p1 = polarToCartesian(DONUT_CX, DONUT_CY, DONUT_OUTER_RADIUS + 0.8, anchorAngle);
+    const p2 = polarToCartesian(DONUT_CX, DONUT_CY, DONUT_OUTER_RADIUS + radialOffset, anchorAngle);
+    let rawY = p2.y;
+    if (twoLineWidth > 82 && Math.abs(rawY - DONUT_CY) < 16) {
+      rawY = rawY <= DONUT_CY ? DONUT_CY - 16 : DONUT_CY + 16;
+    }
+    return {
+      cat: seg.cat,
+      pct: seg.pct,
+      pctText,
+      fill: seg.fill,
+      categoryName,
+      labelText,
+      isCompact,
+      letterSpacing,
+      singleLineWidth,
+      twoLineWidth,
+      anchorAngle,
+      side,
+      p1,
+      p2,
+      rawY,
+    };
+  });
+
+  const rightLaidOut = layoutAndWrapSide(rawCallouts.filter((c) => c.side === 'right'));
+  const leftLaidOut = layoutAndWrapSide(rawCallouts.filter((c) => c.side === 'left'));
+
+  const finalizeCallout = (item) => {
+    const {
+      side,
+      p1,
+      labelY,
+      multiline,
+      singleLineWidth,
+      twoLineWidth,
+      categoryName,
+      pctText,
+      labelText,
+    } = item;
+    const estimatedWidth = multiline ? twoLineWidth : singleLineWidth;
+    const horiz = computeHorizontalPlacement(item, labelY);
+
+    let elbowX = horiz.naturalElbowX;
+    let endX = horiz.naturalEndX;
+    let labelX = horiz.naturalLabelX;
+
+    if (side === 'right') {
+      const maxLabelX = DONUT_VIEWBOX_WIDTH - DONUT_VIEWBOX_PAD_X - estimatedWidth;
+      if (labelX > maxLabelX) {
+        labelX = Math.max(horiz.minAllowedLabelX, maxLabelX);
+        endX = labelX - horiz.textGap;
+        elbowX = Math.max(p1.x + 1.2, Math.min(elbowX, endX - 2));
+      }
+    } else {
+      const minLabelX = DONUT_VIEWBOX_PAD_X + estimatedWidth;
+      if (labelX < minLabelX) {
+        labelX = Math.min(horiz.maxAllowedLabelX, minLabelX);
+        endX = labelX + horiz.textGap;
+        elbowX = Math.min(p1.x - 1.2, Math.max(elbowX, endX + 2));
+      }
+    }
+
+    labelX = Number(labelX.toFixed(2));
+    const elbow = { x: Number(elbowX.toFixed(2)), y: labelY };
+    const end = { x: Number(endX.toFixed(2)), y: labelY };
+    const line1Y = Number((multiline ? labelY - 2 : labelY + 4).toFixed(2));
+    const line2Y = multiline ? Number((labelY + 11).toFixed(2)) : null;
+    const textLeft = Number(
+      (side === 'right' ? labelX : labelX - estimatedWidth).toFixed(2),
+    );
+    const textRight = Number(
+      (side === 'right' ? labelX + estimatedWidth : labelX).toFixed(2),
+    );
+    const textTop = Number((multiline ? labelY - 11.5 : labelY - 6.5).toFixed(2));
+    const textBottom = Number((multiline ? labelY + 11.5 : labelY + 6.5).toFixed(2));
+
+    return {
+      ...item,
+      elbow,
+      end,
+      leaderPoints: `${p1.x},${p1.y} ${elbow.x},${elbow.y} ${end.x},${end.y}`,
+      labelX,
+      line1Y,
+      line2Y,
+      textBaselineY: line1Y,
+      textAnchor: side === 'right' ? 'start' : 'end',
+      estimatedWidth,
+      textLeft,
+      textRight,
+      textTop,
+      textBottom,
+      lines: multiline ? [categoryName, pctText] : [labelText],
+    };
+  };
+
+  const callouts = [...rightLaidOut, ...leftLaidOut].map(finalizeCallout);
+  return { segments, callouts };
 }
 
 function buildAnnularSectorPath(cx, cy, rOuter, rInner, startAngle, endAngle) {
@@ -767,22 +1094,18 @@ export default function ChartsView({
     </section>
   );
 
-  // SVG Donut geometry (annular sectors with wash fills + hatch pattern + thin ink outline)
-  const outerRadius = 68;
-  const innerRadius = 46;
-  let currentAngle = -Math.PI / 2;
-  const donutSegments = cats.map((row) => {
-    const fraction = total > 0 ? row.total / total : 0;
-    const span = fraction * Math.PI * 2;
-    const startAngle = currentAngle;
-    const endAngle = currentAngle + span;
-    currentAngle = endAngle;
-    return {
-      ...row,
-      d: buildAnnularSectorPath(80, 80, outerRadius, innerRadius, startAngle, endAngle),
-      fill: CATEGORY_DONUT_FILL[row.cat] || CATEGORY_DONUT_FILL.其他,
-    };
-  });
+  // SVG Donut geometry (annular sectors with wash fills + hatch pattern + thin ink outline + callouts)
+  const { segments: donutSegments, callouts: donutCallouts } = buildCategoryDonutModel(
+    cats,
+    total,
+    displayCategory,
+  );
+  const formattedTotal = fmt(total);
+  const totalSpaceIdx = formattedTotal.indexOf(' ');
+  const totalCodePart = totalSpaceIdx > 0 ? formattedTotal.slice(0, totalSpaceIdx) : '';
+  const totalNumberPart =
+    totalSpaceIdx > 0 ? formattedTotal.slice(totalSpaceIdx + 1) : formattedTotal;
+  const centerLabelText = t('notebook.charts.totalSpend');
 
   const categorySection = (
     <section
@@ -797,11 +1120,11 @@ export default function ChartsView({
         </span>
       </div>
 
-      <div className="flex flex-col items-center gap-3 lg:flex-row lg:items-center lg:gap-4">
-        <div className="relative flex shrink-0 items-center justify-center">
+      <div className="flex flex-col items-center gap-3">
+        <div className="relative flex w-full max-w-[340px] shrink-0 items-center justify-center">
           <svg
-            viewBox="0 0 160 160"
-            className="h-36 w-36 shrink-0"
+            viewBox={`0 0 ${DONUT_VIEWBOX_WIDTH} ${DONUT_VIEWBOX_HEIGHT}`}
+            className="h-auto w-full max-w-[340px] shrink-0"
             role="img"
             aria-label={t('notebook.charts.categoryDonutAria')}
           >
@@ -827,6 +1150,7 @@ export default function ChartsView({
             {donutSegments.map((seg) => (
               <g
                 key={seg.cat}
+                data-testid={`chart-donut-slice-${seg.cat}`}
                 className="cursor-pointer transition-opacity hover:opacity-85"
                 onClick={() => onOpenLedger?.({ category: seg.cat })}
               >
@@ -847,14 +1171,109 @@ export default function ChartsView({
               </g>
             ))}
 
+            {donutCallouts.map((call) => (
+              <g
+                key={`callout-${call.cat}`}
+                data-testid={`chart-donut-label-${call.cat}`}
+                className="cursor-pointer"
+                onClick={() => onOpenLedger?.({ category: call.cat })}
+              >
+                <polyline
+                  data-testid={`chart-donut-leader-${call.cat}`}
+                  points={call.leaderPoints}
+                  fill="none"
+                  stroke="rgb(var(--c-ink) / 0.55)"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle
+                  cx={call.p1.x}
+                  cy={call.p1.y}
+                  r="1.6"
+                  fill="rgb(var(--c-ink) / 0.65)"
+                />
+                <text
+                  x={call.labelX}
+                  y={call.textBaselineY}
+                  textAnchor={call.textAnchor}
+                  fontSize="12"
+                  letterSpacing={call.letterSpacing}
+                  data-multiline={call.multiline ? 'true' : 'false'}
+                  className="fill-current font-hand font-bold text-ink"
+                >
+                  {call.multiline ? (
+                    <>
+                      <tspan
+                        data-testid={`chart-donut-label-name-${call.cat}`}
+                        x={call.labelX}
+                        y={call.line1Y}
+                      >
+                        {call.side === 'right' ? `${call.categoryName} ` : call.categoryName}
+                      </tspan>
+                      <tspan
+                        data-testid={`chart-donut-label-pct-${call.cat}`}
+                        x={call.labelX}
+                        y={call.line2Y}
+                        letterSpacing="0"
+                        className="font-display font-bold tabular-nums text-ink-soft"
+                      >
+                        {call.side === 'right' ? `${call.pct}%` : ` ${call.pct}%`}
+                      </tspan>
+                    </>
+                  ) : (
+                    <>
+                      {call.categoryName}{' '}
+                      <tspan
+                        data-testid={`chart-donut-label-pct-${call.cat}`}
+                        letterSpacing="0"
+                        className="font-display font-bold tabular-nums text-ink-soft"
+                      >
+                        {call.pct}%
+                      </tspan>
+                    </>
+                  )}
+                </text>
+              </g>
+            ))}
+
             <text
-              x="80"
-              y="84"
+              data-testid="chart-donut-center-label"
+              x={DONUT_CX}
+              y={DONUT_CY - 11}
               textAnchor="middle"
               fontSize="12"
-              className="fill-current font-display text-xs font-medium tabular-nums text-ink-muted"
+              letterSpacing={centerLabelText.length > 6 ? '-0.2' : undefined}
+              className="fill-current font-hand font-medium text-ink-muted"
             >
-              {t('notebook.charts.itemsCount', { count: expenses.length })}
+              {centerLabelText}
+            </text>
+            <text
+              data-testid="chart-donut-center-total"
+              x={DONUT_CX}
+              y={DONUT_CY + 3}
+              textAnchor="middle"
+              fontSize="12"
+              className="fill-current font-display font-bold tabular-nums text-ink"
+            >
+              {totalCodePart ? (
+                <>
+                  <tspan x={DONUT_CX} y={DONUT_CY + 3} fontSize="12" className="fill-current text-ink-soft">
+                    {totalCodePart}
+                  </tspan>{' '}
+                  <tspan
+                    x={DONUT_CX}
+                    y={DONUT_CY + 17}
+                    fontSize={totalNumberPart.length > 9 ? '12' : '13'}
+                  >
+                    {totalNumberPart}
+                  </tspan>
+                </>
+              ) : (
+                <tspan x={DONUT_CX} y={DONUT_CY + 9} fontSize="12">
+                  {formattedTotal}
+                </tspan>
+              )}
             </text>
           </svg>
         </div>
@@ -863,6 +1282,7 @@ export default function ChartsView({
           {cats.map((row) => {
             const washTone = CATEGORY_WASH_TONE[row.cat] || 'leaf';
             const washShape = CATEGORY_WASH_SHAPE[row.cat] || 1;
+            const swatchFill = CATEGORY_DONUT_FILL[row.cat] || CATEGORY_DONUT_FILL.其他;
             return (
               <button
                 key={row.cat}
@@ -871,6 +1291,16 @@ export default function ChartsView({
                 onClick={() => onOpenLedger?.({ category: row.cat })}
                 className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-sm border border-ink-soft/35 bg-paper px-3 py-1.5 text-left transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
               >
+                <span
+                  aria-hidden="true"
+                  data-testid={`chart-cat-swatch-${row.cat}`}
+                  data-fill={swatchFill}
+                  className="jr-hatch h-3 w-3 shrink-0 rounded-full border border-ink/65"
+                  style={{
+                    backgroundColor: swatchFill,
+                    borderColor: 'rgb(var(--c-ink) / 0.65)',
+                  }}
+                />
                 <WashBlob tone={washTone} shape={washShape} className="h-7 w-7 shrink-0">
                   <JournalIcon name={row.cat} className="h-3.5 w-3.5 text-ink" />
                 </WashBlob>
