@@ -103,6 +103,7 @@ export default function ExpenseCard({
   onAssignExpense,
   onSaveExpenseItems,
   people,
+  itemPersonFilter = '全部',
 }) {
   const { t } = useTranslation();
   const receiptItems = useSavedReceiptItems({
@@ -112,6 +113,7 @@ export default function ExpenseCard({
     identity: expense?.id != null ? String(expense.id) : 'expense',
     assignedTo: expense?.assignedTo,
     people,
+    itemPersonFilter,
     onSaveItems:
       typeof onSaveExpenseItems === 'function'
         ? (updatedItems) => onSaveExpenseItems(expense, updatedItems)

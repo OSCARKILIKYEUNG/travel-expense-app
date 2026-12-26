@@ -1001,7 +1001,11 @@
       "dirtyCount": "已修改 {{count}} 項",
       "cancelDraft": "取消",
       "saveDraft": "完成",
-      "unsavedBadge": "未儲存"
+      "unsavedBadge": "未儲存",
+      "personFilterShowing": "只顯示 {{person}}（{{shown}}／{{total}} 項）",
+      "personFilterShowingAll": "顯示全部（{{total}} 項）",
+      "personFilterShowAll": "顯示全部",
+      "personFilterShowOnly": "只看 {{person}}"
     },
     "expenseCard": {
       "scanned": "掃描",

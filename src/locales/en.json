@@ -1001,7 +1001,11 @@
       "dirtyCount": "{{count}} item(s) modified",
       "cancelDraft": "Cancel",
       "saveDraft": "Done",
-      "unsavedBadge": "Unsaved"
+      "unsavedBadge": "Unsaved",
+      "personFilterShowing": "Showing only {{person}} ({{shown}}/{{total}} items)",
+      "personFilterShowingAll": "Showing all ({{total}} items)",
+      "personFilterShowAll": "Show all",
+      "personFilterShowOnly": "Only {{person}}"
     },
     "expenseCard": {
       "scanned": "Scanned",

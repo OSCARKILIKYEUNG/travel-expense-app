@@ -89,6 +89,15 @@ function inlineAssignOptions(people, assignedTo, rows) {
   return base;
 }
 
+function personFilterActive(personFilter) {
+  const text = String(personFilter ?? '').trim();
+  return Boolean(text) && text !== '全部';
+}
+
+function displayPersonFilterLabel(personFilter, t) {
+  return personFilter === '共同' ? t('expenseCard.shared') : personFilter;
+}
+
 function ReadOnlyReceiptItems({
   view,
   currency,
@@ -99,6 +108,9 @@ function ReadOnlyReceiptItems({
   dirtyCount = 0,
   onCancelDraft = null,
   onSaveDraft = null,
+  itemPersonFilter = '全部',
+  showAllPersonItems = false,
+  onToggleShowAllPersonItems = null,
   t,
 }) {
   if (view.empty) {
@@ -121,17 +133,64 @@ function ReadOnlyReceiptItems({
   // items all follow OSCAR stays clean (no repeated OSCAR pill on every row).
   const cardAssignee = itemAssigneeChoice('', assignedTo);
   const showAssignees = !interactive && effectiveAssignees.some((assignee) => assignee !== cardAssignee);
+  const filterOn = personFilterActive(itemPersonFilter);
+  const matchingCount = filterOn
+    ? effectiveAssignees.filter((assignee) => assignee === itemPersonFilter).length
+    : view.rows.length;
+  const hiddenByFilter = filterOn && matchingCount < view.rows.length;
+  const itemVisible = (index) => {
+    if (!filterOn || showAllPersonItems) return true;
+    if (effectiveAssignees[index] === itemPersonFilter) return true;
+    // Keep a row the user edited in this unsaved draft, even after 顯示全部 then back.
+    return Boolean(draftAssignees && Object.prototype.hasOwnProperty.call(draftAssignees, index));
+  };
+  const visibleCount = view.rows.reduce((count, _, index) => count + (itemVisible(index) ? 1 : 0), 0);
+  const personLabel = filterOn ? displayPersonFilterLabel(itemPersonFilter, t) : '';
   return (
     <>
-      <ul
-        data-testid="receipt-items-list"
-        className={
-          interactive
-            ? 'm-0 list-none space-y-2 p-0'
-            : 'm-0 list-outside list-disc py-0 pl-4 pr-0'
-        }
-      >
+      {hiddenByFilter && (
+        <div
+          data-testid="receipt-items-person-filter"
+          className="mb-1.5 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-sm border border-dashed border-ink-soft/35 bg-paper-shade/55 px-2.5 py-1.5"
+        >
+          <span
+            data-testid="receipt-items-person-filter-label"
+            className="min-w-0 font-hand text-xs font-bold text-ink"
+          >
+            {showAllPersonItems
+              ? t('notebook.receiptItems.personFilterShowingAll', { total: view.rows.length })
+              : t('notebook.receiptItems.personFilterShowing', {
+                  person: personLabel,
+                  shown: matchingCount,
+                  total: view.rows.length,
+                })}
+          </span>
+          {typeof onToggleShowAllPersonItems === 'function' && (
+            <button
+              type="button"
+              data-noswipe
+              data-testid="receipt-items-person-filter-toggle"
+              onClick={onToggleShowAllPersonItems}
+              className="jr-btn-paper inline-flex min-h-10 shrink-0 items-center justify-center rounded-sm px-3 py-1 font-hand text-xs font-bold text-ink-soft hover:bg-paper-shade hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+            >
+              {showAllPersonItems
+                ? t('notebook.receiptItems.personFilterShowOnly', { person: personLabel })
+                : t('notebook.receiptItems.personFilterShowAll')}
+            </button>
+          )}
+        </div>
+      )}
+      {visibleCount > 0 && (
+        <ul
+          data-testid="receipt-items-list"
+          className={
+            interactive
+              ? 'm-0 list-none space-y-2 p-0'
+              : 'm-0 list-outside list-disc py-0 pl-4 pr-0'
+          }
+        >
         {view.rows.map((row, index) => {
+          if (!itemVisible(index)) return null;
           const code = row.currency || currency || '';
           const effective = effectiveAssignees[index];
           const isShared = effective === '共同';
@@ -256,7 +315,8 @@ function ReadOnlyReceiptItems({
             </li>
           );
         })}
-      </ul>
+        </ul>
+      )}
       {interactive && dirtyCount > 0 && (
         <div
           data-testid="receipt-items-dirty-footer"
@@ -435,6 +495,7 @@ export function useSavedReceiptItems({
   identity = '',
   assignedTo = '共同',
   people = ['共同'],
+  itemPersonFilter = '全部',
   onSaveItems = null,
 }) {
   const { t, i18n } = useTranslation();
@@ -446,10 +507,18 @@ export function useSavedReceiptItems({
   const [open, setOpen] = useDisclosureOpen({ identity });
   const [draftAssignees, setDraftAssignees] = useState({});
   const [draftIdentity, setDraftIdentity] = useState(identity);
+  const [showAllPersonItems, setShowAllPersonItems] = useState(false);
+  const [seenPersonFilter, setSeenPersonFilter] = useState(itemPersonFilter);
 
   if (draftIdentity !== identity) {
     setDraftIdentity(identity);
     setDraftAssignees({});
+    setShowAllPersonItems(false);
+  }
+
+  if (seenPersonFilter !== itemPersonFilter) {
+    setSeenPersonFilter(itemPersonFilter);
+    setShowAllPersonItems(false);
   }
 
   const interactive = typeof onSaveItems === 'function' && !view.empty;
@@ -573,6 +642,9 @@ export function useSavedReceiptItems({
             dirtyCount={dirtyCount}
             onCancelDraft={interactive ? clearDraft : null}
             onSaveDraft={interactive ? handleSaveDraft : null}
+            itemPersonFilter={itemPersonFilter}
+            showAllPersonItems={showAllPersonItems}
+            onToggleShowAllPersonItems={() => setShowAllPersonItems((value) => !value)}
             t={t}
           />
         ) : null}

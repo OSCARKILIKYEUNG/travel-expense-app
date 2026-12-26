@@ -645,6 +645,7 @@ export default function Ledger({
                     onEdit={onEdit}
                     onDelete={onDelete}
                     people={people}
+                    itemPersonFilter={person}
                     onAssignExpense={onAssignExpense}
                     onSaveExpenseItems={onSaveExpenseItems}
                   />
