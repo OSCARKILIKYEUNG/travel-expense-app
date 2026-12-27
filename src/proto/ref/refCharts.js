@@ -403,10 +403,11 @@ export function assigneeSplit(expenses, people, exchangeRates = null) {
     grand += Number(e?.hkdAmount) || 0;
     const alloc = expenseAllocation(e, peopleList, exchangeRates);
     for (const [who, share] of Object.entries(alloc)) {
-      if (!(share > 0)) continue;
+      const amount = Number(share);
+      if (!Number.isFinite(amount) || amount === 0) continue;
       if (who !== '共同' && !buckets.has(who)) unknownOrder.push(who);
       const bucket = ensure(who);
-      bucket.total += share;
+      bucket.total += amount;
       bucket.count += 1;
     }
   }
@@ -417,14 +418,14 @@ export function assigneeSplit(expenses, people, exchangeRates = null) {
       person,
       total,
       count,
-      pct: grand > 0 ? Math.round((total / grand) * 100) : 0,
+      pct: grand !== 0 ? Math.round((total / grand) * 100) : 0,
     };
   };
 
   const rows = [];
   const seen = new Set();
   const shared = buckets.get('共同');
-  if (peopleList.includes('共同') || (shared && shared.total > 0)) {
+  if (peopleList.includes('共同') || (shared && shared.total !== 0)) {
     rows.push(rowFor('共同'));
     seen.add('共同');
   }

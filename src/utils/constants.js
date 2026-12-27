@@ -86,7 +86,7 @@ export const PRESET_TRIPS_DATA = {
       manualRateCodes: [],
       exchangeRateUserEditedCodes: [],
       settings: {
-        people: ['共同', '人物A', '人物B'],
+        people: ['共同', '我', '旅伴'],
       },
     },
   ],

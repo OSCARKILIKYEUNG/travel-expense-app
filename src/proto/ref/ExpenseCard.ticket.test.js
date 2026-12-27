@@ -427,6 +427,6 @@ describe('expense ticket sticker', () => {
 
     await i18n.changeLanguage('en');
     const en = renderCard(card({ payer: ' 共付 ', items: [], scanned: false }));
-    expect(en.getByTestId('expense-payer').textContent).toBe('Split paid');
+    expect(en.getByTestId('expense-payer').textContent).toBe('Joint');
   });
 });

@@ -22,6 +22,7 @@ import {
   StickerGraphic,
 } from './parts';
 import ExpenseCard, { Chip, ChipRow } from './ExpenseCard';
+import { ledgerExpenseShare } from './refLedgerTotal';
 import {
   dayExpenses,
   dayStats,
@@ -228,7 +229,7 @@ export default function DayView({
     t,
     lang: activeI18n.language,
   });
-  const hints = [t('notebook.day.swipeLeftHint'), t('notebook.day.swipeRightHint')];
+  const hints = [t('notebook.day.tabHintItinerary'), t('notebook.day.tabHintExpenses')];
 
   useEffect(() => {
     if (!highlightId) window.scrollTo(0, 0);
@@ -1216,7 +1217,7 @@ function ItineraryEditor({ day, onChange, onDone }) {
         </div>
         <div
           data-noswipe
-          className="-mx-3 flex gap-2 overflow-x-auto px-3 py-1 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-3 flex gap-2 overflow-x-auto px-3 py-1 pr-6 [scrollbar-width:thin]"
           role="radiogroup"
           aria-label={t('notebook.day.stickerLabel')}
         >
@@ -1473,6 +1474,15 @@ function DayExpenses({
     ? list.filter((e) => matchesPerson(e, '共同', people)).length
     : 0;
   const shown = list.filter((e) => matchesPerson(e, person, people));
+  const rates = trip.exchangeRates || null;
+  const personFilterOn = person !== '全部';
+  const dayTotal = personFilterOn
+    ? shown.reduce(
+        (sum, expense) => sum + ledgerExpenseShare(expense, { person, people, exchangeRates: rates }).hkd,
+        0,
+      )
+    : stats.total;
+  const dayCount = personFilterOn ? shown.length : stats.count;
   return (
     <div className="space-y-2.5">
       <div className="jr-taped-card jr-grid relative flex min-w-0 items-center justify-between gap-3 px-3.5 py-2.5">
@@ -1482,10 +1492,10 @@ function DayExpenses({
           </div>
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="whitespace-nowrap font-display text-2xl font-bold leading-tight tracking-tight tabular-nums text-ink">
-              {formatAccountingAmount(stats.total, resolveTripAccountingCurrency(trip))}
+              {formatAccountingAmount(dayTotal, resolveTripAccountingCurrency(trip))}
             </span>
             <span className="whitespace-nowrap font-display text-xs font-medium tabular-nums text-ink-muted">
-              {t('notebook.day.countBeside', { count: stats.count })}
+              {t('notebook.day.countBeside', { count: dayCount })}
             </span>
           </div>
           <p className="mt-1 whitespace-nowrap font-display text-meta tabular-nums text-ink-muted">
@@ -1531,6 +1541,9 @@ function DayExpenses({
           </ChipRow>
         </div>
       </div>
+      <p data-testid="day-person-count-hint" className="font-hand text-xs text-ink-muted">
+        {t('notebook.ledger.personCountHint')}
+      </p>
 
       <div className="space-y-2.5">
         {shown.map((e) => (
@@ -1544,6 +1557,8 @@ function DayExpenses({
             onEdit={onEdit}
             onDelete={onDelete}
             people={people}
+            itemPersonFilter={person}
+            exchangeRates={rates}
             onAssignExpense={onAssignExpense}
             onSaveExpenseItems={onSaveExpenseItems}
           />

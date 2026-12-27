@@ -117,18 +117,16 @@ describe('ledger original-currency total', () => {
 
     renderLedger(trip);
 
-    const toggle = screen.getByTestId('ledger-tools-toggle');
-    const tools = screen.getByTestId('ledger-optional-tools', { hidden: true });
+    const tools = screen.getByTestId('ledger-optional-tools');
     const card = screen.getByTestId('ledger-total-card');
     const amount = screen.getByTestId('ledger-total-amount');
     const count = screen.getByTestId('ledger-total-sub');
     const original = screen.getByTestId('ledger-original-total');
     const budget = screen.getByTestId('ledger-budget');
 
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-controls')).toBe('ledger-optional-tools');
-    expect(tools.hasAttribute('hidden')).toBe(true);
-    expect(screen.queryByRole('textbox', { name: '搜尋' })).toBeNull();
+    expect(screen.queryByTestId('ledger-tools-toggle')).toBeNull();
+    expect(tools.hasAttribute('hidden')).toBe(false);
+    expect(screen.getByRole('textbox', { name: '搜尋' })).toBeTruthy();
     expect(tools.contains(original)).toBe(false);
 
     expect(amount.textContent).toBe('HKD $11,222');
@@ -146,7 +144,7 @@ describe('ledger original-currency total', () => {
     expect(card.getAttribute('aria-label')).not.toContain('JPY');
     expect(amount.compareDocumentPosition(original) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(original.compareDocumentPosition(budget) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('textbox', { name: '搜尋' })).toBeTruthy();
   });
 
   it('sums recorded JPY originals only and does not convert HKD or KRW onto that line', () => {
@@ -355,7 +353,7 @@ describe('ledger original-currency total', () => {
     expect(screen.getByTestId('ledger-total-card').getAttribute('aria-label')).toBe(
       '已篩選總額 HKD $880，3 筆',
     );
-    expect(screen.getByTestId('ledger-budget-pct').textContent).toBe('已用 59%');
+    expect(screen.getByTestId('ledger-budget-pct').textContent).toBe('全旅程 · 已用 59%');
     expect(screen.getByTestId('ledger-budget-remaining').textContent).toBe(unfilteredBudget);
     cleanup();
 

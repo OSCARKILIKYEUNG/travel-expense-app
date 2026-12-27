@@ -22,7 +22,7 @@ import {
   SuitcaseVignette,
 } from '../../journal/art/packs/generic.jsx';
 import { deriveTodayTodos, nextDaysPreview } from '../../journal/todayTodos.js';
-import { capCellNote, dayCounter } from '../shared/display';
+import { dayCounter } from '../shared/display';
 import { STICKERS, monthGridSunday } from './mockRefTrip';
 import {
   CountryFlag,
@@ -911,14 +911,10 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
               const isToday = c.iso === today;
               const isSelected = Boolean(selectedDay && c.iso === selectedDay);
               const isStamped = isToday || isSelected;
-              const rawNote = day?.note ? capCellNote(day.note) : '';
-              const rawNoteChars = Array.from(rawNote);
+              const note = String(day?.note || '').trim();
+              const rawNoteChars = Array.from(note);
               const hasCjkNote = rawNoteChars.some((ch) => ch.charCodeAt(0) > 0x2e7f);
-              const note =
-                hasCjkNote && rawNoteChars.length > 3
-                  ? capCellNote(day.note, 9)
-                  : rawNote;
-              const noteCharCount = Array.from(note).length;
+              const noteCharCount = rawNoteChars.length;
               const canSideBySideLg = Boolean(
                 note && (hasCjkNote ? noteCharCount <= 2 : noteCharCount <= 4),
               );
@@ -974,7 +970,8 @@ function Calendar({ trip, today, month, setMonth, selectedDay = null, onOpenDay 
                     {note ? (
                       <span
                         data-cell-note
-                        className={`inline-block shrink-0 whitespace-nowrap rounded-sm border bg-paper px-0.5 py-0.5 font-hand text-xs font-bold leading-none lg:px-1 ${
+                        title={note}
+                        className={`inline-block max-w-full shrink overflow-hidden text-ellipsis whitespace-nowrap rounded-sm border bg-paper px-0.5 py-0.5 font-hand text-xs font-bold leading-none lg:px-1 ${
                           isStamped
                             ? 'border-stamp/45 text-stamp'
                             : 'border-route/35 text-route'

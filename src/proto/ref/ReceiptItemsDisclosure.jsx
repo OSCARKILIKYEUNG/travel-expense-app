@@ -54,14 +54,14 @@ export function Chevron({ open }) {
   );
 }
 
-function useDisclosureOpen({ identity, revealToken = 0, editable = false, errors = [] }) {
-  const [open, setOpen] = useState(false);
+function useDisclosureOpen({ identity, revealToken = 0, editable = false, errors = [], defaultOpen = false }) {
+  const [open, setOpen] = useState(Boolean(defaultOpen));
   const [seenIdentity, setSeenIdentity] = useState(identity);
   const [seenReveal, setSeenReveal] = useState(revealToken);
 
   if (seenIdentity !== identity) {
     setSeenIdentity(identity);
-    setOpen(false);
+    setOpen(Boolean(defaultOpen));
   }
 
   // A blocked form save can reopen this editor. Saved cards never pass a token.
@@ -320,7 +320,7 @@ function ReadOnlyReceiptItems({
       {interactive && dirtyCount > 0 && (
         <div
           data-testid="receipt-items-dirty-footer"
-          className="mt-2 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/35 bg-paper-shade/65 px-2.5 py-2"
+          className="sticky bottom-16 z-20 mt-2 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/35 bg-paper px-2.5 py-2 shadow-sm"
         >
           <span
             data-testid="receipt-items-dirty-count"
@@ -393,6 +393,7 @@ export default function ReceiptItemsDisclosure({
   composingRef,
   people = ['共同'],
   billAssignedTo = '共同',
+  defaultOpen = false,
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage || i18n.language || 'zh-TW';
@@ -400,7 +401,7 @@ export default function ReceiptItemsDisclosure({
   const reactId = useId();
   const panelId = `${reactId}-panel`;
   const buttonId = `${reactId}-button`;
-  const [open, setOpen] = useDisclosureOpen({ identity, revealToken, editable, errors });
+  const [open, setOpen] = useDisclosureOpen({ identity, revealToken, editable, errors, defaultOpen });
 
   const editorDrafts = Array.isArray(drafts) ? drafts : [];
   if (!view.show && !editable) return null;

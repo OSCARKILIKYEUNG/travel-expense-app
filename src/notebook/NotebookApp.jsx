@@ -31,6 +31,7 @@ import {
 } from '../proto/ref/refRules';
 import { ledgerHash } from '../proto/ref/refCharts';
 import { assignExpenseItems, assignWholeBill } from '../proto/ref/refShares';
+import { requestLeave } from '../proto/ref/leaveGuard';
 import {
   applyDuplicateDecisions,
   createUndoState,
@@ -148,10 +149,13 @@ export function buildSaveUndo({
 
 export const go = (hash, replace = false) => {
   if (typeof window === 'undefined') return;
-  const url = `${window.location.pathname}${window.location.search}${hash ? `#${hash}` : ''}`;
-  if (replace) window.history.replaceState(null, '', url);
-  else window.history.pushState({ refPushed: true }, '', url);
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  const navigate = () => {
+    const url = `${window.location.pathname}${window.location.search}${hash ? `#${hash}` : ''}`;
+    if (replace) window.history.replaceState(null, '', url);
+    else window.history.pushState({ refPushed: true }, '', url);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  requestLeave(navigate);
 };
 
 function currentWindowHash(initialHash = '') {
@@ -1962,6 +1966,18 @@ function Header({ trip, trips, onSelectTrip, tab }) {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="switch-trip-add"
+                onClick={() => {
+                  setOpen(false);
+                  go('settings');
+                }}
+                className="flex min-h-11 w-full min-w-0 items-center whitespace-nowrap border-t border-ink-soft/25 px-3.5 py-2 text-left text-sm text-route transition-colors hover:bg-paper-shade/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
+              >
+                <span className="min-w-0 truncate font-hand">{t('trip.addTrip')}</span>
+              </button>
             </div>
           )}
         </div>

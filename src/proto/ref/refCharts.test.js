@@ -265,6 +265,32 @@ describe('assigneeSplit', () => {
     ]);
   });
 
+  it('keeps a negative remainder so person buckets still sum to the trip total', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const expenses = [
+      {
+        id: 'matsumoto',
+        store: '松本清',
+        hkdAmount: 1268.55,
+        originalAmount: 25371,
+        currency: 'JPY',
+        assignedTo: '共同',
+        payer: '共付',
+        items: [
+          { name: '吉列', price: 5478, assignedTo: 'OSCAR' },
+          { name: '優惠券折扣', price: -600 },
+          { name: 'Cape', price: 818, assignedTo: 'BARBIE' },
+          { name: '優惠券折扣', price: -40 },
+          { name: '曼秀雷敦', price: 605, assignedTo: 'BARBIE' },
+        ],
+      },
+    ];
+    const res = assigneeSplit(expenses, people);
+    expect(res.total).toBe(1268.55);
+    expect(res.rows.reduce((sum, row) => sum + row.total, 0)).toBeCloseTo(1268.55, 5);
+    expect(res.rows.some((row) => row.total < 0)).toBe(true);
+  });
+
   it('returns total 0 and all pct 0 for empty expenses', () => {
     const res = assigneeSplit([], ['共同', 'Oscar', '阿明']);
     expect(res).toEqual({

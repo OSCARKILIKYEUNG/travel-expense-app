@@ -15,8 +15,15 @@ import { SavedAdjustments } from './PaidAmountFormula';
 import { Chevron, useSavedReceiptItems } from './ReceiptItemsDisclosure';
 import { isKnownScan, readSourceCurrency } from './receiptItemsDisplay';
 import { formatAccountingAmount, formatMoney } from '../../utils/currency';
+import { ledgerExpenseShare } from './refLedgerTotal';
 import { billSplitByItems, isJointPayer } from './refShares';
 import SpendAssignControl from './SpendAssignControl';
+
+function hasIndividualItemAssignees(expense) {
+  const items = expense?.items;
+  if (!Array.isArray(items)) return false;
+  return items.some((item) => item && typeof item === 'object' && String(item.assignedTo ?? '').trim());
+}
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -104,6 +111,7 @@ export default function ExpenseCard({
   onSaveExpenseItems,
   people,
   itemPersonFilter = '全部',
+  exchangeRates = null,
 }) {
   const { t } = useTranslation();
   const receiptItems = useSavedReceiptItems({
@@ -122,6 +130,7 @@ export default function ExpenseCard({
   const [menu, setMenu] = useState(false);
   const [menuBox, setMenuBox] = useState(null);
   const [confirm, setConfirm] = useState(false);
+  const [assignConfirm, setAssignConfirm] = useState(null);
   const cardRef = useRef(null);
   const poppedIdRef = useRef(null);
   const ref = useRef(null);
@@ -246,6 +255,18 @@ export default function ExpenseCard({
   }, [confirm]);
 
   const sourceCurrency = readSourceCurrency(expense);
+  const personFilterOn = Boolean(itemPersonFilter && itemPersonFilter !== '全部');
+  const personShare = personFilterOn
+    ? ledgerExpenseShare(expense, { person: itemPersonFilter, people: people || [], exchangeRates })
+    : null;
+  const displayHkd = personFilterOn && personShare ? personShare.hkd : expense.hkdAmount;
+  const fullHkd = Number(expense.hkdAmount || 0);
+  const displayOriginal =
+    personFilterOn && personShare && fullHkd > 0
+      ? (personShare.hkd / fullHkd) * Number(expense.originalAmount || 0)
+      : expense.originalAmount;
+  const displayPersonName =
+    itemPersonFilter === '共同' ? t('expenseCard.shared') : itemPersonFilter;
   const headTone = ticketHeadTone(expense.category);
   const headLabel = ticketHeadLabel(t, expense);
 
@@ -274,11 +295,34 @@ export default function ExpenseCard({
                   <span className="min-w-0 break-words">{expense.place}</span>
                 </div>
               )}
+              <p data-testid="expense-concept-payer" className="meta-quiet mt-0.5 text-xs text-ink-muted">
+                {t('notebook.addForm.payerLabel')}
+                {' · '}
+                {isJointPayer(expense.payer)
+                  ? t('notebook.addForm.jointPayer')
+                  : expense.payer || '—'}
+              </p>
               {isJointPayer(expense.payer) && (
                 <p data-testid="expense-payer" className="meta-quiet mt-0.5 text-xs text-ink-muted">
                   {t('notebook.addForm.jointPayer')}
                 </p>
               )}
+              <p data-testid="expense-concept-assign" className="meta-quiet mt-0.5 text-xs text-ink-muted">
+                {t('notebook.expenseCard.spendAssignLabel')}
+                {' · '}
+                {billSplitByItems(expense)
+                  ? t('notebook.receiptItems.splitSummaryLabel')
+                  : expense.assignedTo === '共同' || !expense.assignedTo
+                    ? t('expenseCard.shared')
+                    : expense.assignedTo}
+              </p>
+              <p data-testid="expense-concept-split" className="meta-quiet mt-0.5 text-xs text-ink-muted">
+                {t('notebook.expenseCard.splitConcept')}
+                {' · '}
+                {expense.excludeFromSplit === true
+                  ? t('notebook.addForm.excludeFromSplit')
+                  : t('notebook.addForm.includeInSplit')}
+              </p>
               {expense.excludeFromSplit === true && (
                 <p data-testid="expense-exclude-split" className="meta-quiet mt-0.5 text-xs text-ink-muted">
                   {t('notebook.expenseCard.excludeFromSplit')}
@@ -288,11 +332,23 @@ export default function ExpenseCard({
 
             <div className="expense-amt-col flex shrink-0 flex-col items-end text-right font-display tabular-nums">
               <p className="expense-amount font-money story-critical whitespace-nowrap text-base font-bold leading-snug text-ink">
-                {formatAccountingAmount(expense.hkdAmount, accountingCurrency)}
+                {formatAccountingAmount(displayHkd, accountingCurrency)}
               </p>
+              {personFilterOn && (
+                <>
+                  <p data-testid="expense-person-share-label" className="expense-amount-sub font-hand meta-quiet whitespace-nowrap text-xs font-normal text-ink-muted">
+                    {t('notebook.expenseCard.personShare', { name: displayPersonName })}
+                  </p>
+                  <p data-testid="expense-full-bill" className="expense-amount-sub font-money meta-quiet whitespace-nowrap text-xs font-normal text-ink-muted">
+                    {t('notebook.expenseCard.fullBill', {
+                      amount: formatAccountingAmount(expense.hkdAmount, accountingCurrency),
+                    })}
+                  </p>
+                </>
+              )}
               {sourceCurrency && sourceCurrency !== accountingCurrency && (
                 <p className="expense-amount-sub font-money meta-quiet whitespace-nowrap text-meta font-normal text-ink-muted">
-                  {formatMoney(expense.originalAmount, { code: sourceCurrency, prefix: sourceCurrency === 'JPY' ? '¥' : '', decimals: 'auto' })}
+                  {formatMoney(displayOriginal, { code: sourceCurrency, prefix: sourceCurrency === 'JPY' ? '¥' : '', decimals: 'auto' })}
                 </p>
               )}
               {receiptItems.toggle || (
@@ -369,7 +425,7 @@ export default function ExpenseCard({
                         setMenu(false);
                         setConfirm(true);
                       }}
-                      className="flex min-h-11 w-full items-center gap-2 whitespace-nowrap border-t border-ink-soft/25 px-3 py-2.5 text-sm text-stamp hover:bg-coral-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stamp"
+                      className="mt-1 flex min-h-11 w-full items-center gap-2 whitespace-nowrap border-t-2 border-stamp/35 bg-coral-soft/40 px-3 py-2.5 text-sm text-stamp hover:bg-coral-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stamp"
                     >
                       {Icon.trash()} {t('expenseCard.delete')}
                     </button>
@@ -414,6 +470,10 @@ export default function ExpenseCard({
                   compact
                   testIdPrefix="expense-spend-assign"
                   onSelect={(person) => {
+                    if (billSplitByItems(expense) || hasIndividualItemAssignees(expense)) {
+                      setAssignConfirm(person);
+                      return;
+                    }
                     receiptItems.clearDraft?.();
                     onAssignExpense(expense, person);
                   }}
@@ -460,6 +520,53 @@ export default function ExpenseCard({
                   className="min-h-11 flex-1 whitespace-nowrap rounded-sm border border-ink-soft bg-stamp py-2.5 font-hand text-sm font-bold text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stamp"
                 >
                   {t('deleteDialog.confirm')}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {assignConfirm &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('notebook.expenseCard.assignOverwriteTitle')}
+            data-testid="expense-assign-overwrite"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setAssignConfirm(null);
+            }}
+          >
+            <div className="w-full max-w-xs rounded-sm border border-ink-soft/60 bg-paper p-4 shadow-xl">
+              <p className="font-hand text-base font-bold text-ink">
+                {t('notebook.expenseCard.assignOverwriteTitle')}
+              </p>
+              <p className="mt-1 break-words text-sm text-ink-soft">
+                {t('notebook.expenseCard.assignOverwriteBody', { name: assignConfirm })}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  data-testid="expense-assign-overwrite-cancel"
+                  onClick={() => setAssignConfirm(null)}
+                  className="jr-btn-paper min-h-11 flex-1 whitespace-nowrap rounded-sm py-2.5 font-hand text-sm font-bold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                >
+                  {t('notebook.addForm.cancel')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="expense-assign-overwrite-confirm"
+                  onClick={() => {
+                    const person = assignConfirm;
+                    setAssignConfirm(null);
+                    receiptItems.clearDraft?.();
+                    onAssignExpense(expense, person);
+                  }}
+                  className="jr-btn-navy min-h-11 flex-1 whitespace-nowrap rounded-sm py-2.5 font-hand text-sm font-bold text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+                >
+                  {t('notebook.expenseCard.assignOverwriteConfirm')}
                 </button>
               </div>
             </div>

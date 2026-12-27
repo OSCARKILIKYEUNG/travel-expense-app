@@ -221,7 +221,6 @@ export default function IncludedTaxSection({
           />
           <p id={amountHintId} className="m-0 mt-0.5 break-words font-hand text-meta text-ink-muted">
             <span>{t('notebook.includedTax.amountHint')}</span>
-            <span className="sr-only"> {t('notebook.includedTax.legacyAmountHint')}</span>
           </p>
           {amountError && (
             <p id={amountErrorId} role="alert" data-testid="included-tax-error" className="m-0 break-words text-sm text-stamp">

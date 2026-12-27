@@ -1244,7 +1244,7 @@ describe('joint payer form, ledger filter, and settle tag', () => {
     cleanup();
     await i18n.changeLanguage('en');
     renderLedger(jointTrip, { payer: '共付' });
-    expect(screen.getByTestId('ledger-payer-chip').textContent).toContain('Paid by: Split paid');
+    expect(screen.getByTestId('ledger-payer-chip').textContent).toContain('Paid by: Joint');
     await i18n.changeLanguage('zh-TW');
   });
 

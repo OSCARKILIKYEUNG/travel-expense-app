@@ -744,7 +744,7 @@ const DataService = {
     const saved = readLogical(KEYS.PEOPLE);
     if (saved) return saved;
     const preset = PRESET_TRIPS_DATA.trips[0]?.settings?.people;
-    return preset || ['共同', '人物A', '人物B'];
+    return preset || ['共同', '我', '旅伴'];
   },
 
   savePeople(people) {

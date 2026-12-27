@@ -249,7 +249,7 @@ describe('HashDuplicateDialog', () => {
       })));
     expect(html).toContain('這張單據似乎已上傳過（羅森・2026年10月18日）。');
     expect(html).toContain('這張單據似乎已上傳過（同一檔案）。');
-    expect(html).toContain('略過（不用額度）');
+    expect(html).toContain('略過此檔（不扣掃描次數）');
     expect(html).toContain('仍然掃描');
     expect(html).toMatch(/aria-pressed="true"[^>]*data-choice="skip"/);
     expect(html).toMatch(/aria-pressed="false"[^>]*data-choice="scan"/);

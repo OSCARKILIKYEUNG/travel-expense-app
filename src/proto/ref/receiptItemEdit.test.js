@@ -246,6 +246,7 @@ describe('editable receipt lines', () => {
     openItems();
     fireEvent.change(screen.getByTestId('receipt-item-price-input'), { target: { value: '-' } });
     fireEvent.click(screen.getByTestId('form-cancel'));
+    fireEvent.click(screen.getByTestId('form-discard-confirm'));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
     expect(item.price).toBe(8);

@@ -21,7 +21,10 @@
     "grandTotal": "Grand total",
     "importFormatError": "Invalid format",
     "importFailed": "Import failed",
-    "backupFilename": "travel_full_backup"
+    "backupFilename": "travel_full_backup",
+    "importEmptyError": "The file is empty",
+    "importHeadersError": "Could not find date or itinerary columns",
+    "importTypeError": "This file type is not supported"
   },
   "app": {
     "brand": "Travel Notebook"
@@ -131,7 +134,7 @@
     "dupHashTitle": "This file looks already uploaded",
     "dupHashBody": "This receipt looks like one already uploaded ({{store}} · {{date}}).",
     "dupHashSameFileBody": "This receipt looks like one already uploaded (same file).",
-    "dupHashSkip": "Skip (no scan credit)",
+    "dupHashSkip": "Skip this file (no scan credit used)",
     "dupHashScan": "Scan anyway",
     "dupHashContinue": "Continue",
     "proQuotaReadyShort": "Unlimited AI scans, ready when you are."
@@ -615,7 +618,7 @@
       "personNameEmpty": "Name cannot be empty",
       "personExists": "Person already exists",
       "enterPersonName": "Enter a person name",
-      "personNameReserved": "This name is reserved and cannot be Shared or Split paid",
+      "personNameReserved": "This name is reserved and cannot be Shared or Joint",
       "currencyAndRatesTitle": "Currency & exchange rate",
       "jpyLabel": "JPY Yen",
       "hkdLabel": "HKD Dollar",
@@ -642,7 +645,10 @@
       "resetAccountConfirm": "Confirm clear",
       "resetAccountCancel": "Cancel",
       "aboutTitle": "About Travel Notebook",
-      "aboutSummary": "Original total {{amount}} · Notebook mode"
+      "aboutSummary": "Original total {{amount}} · Notebook mode",
+      "renameCompanionsHint": "Rename companions when you can",
+      "dangerTitle": "Account data",
+      "importWillAdd": "Will add"
     },
     "toast": {
       "undo": "Undo",
@@ -667,7 +673,7 @@
       "sheetTitle": "{{name}}'s split",
       "paidTitle": "{{name}} paid",
       "blankPayerTag": "No payer set → counted as {{name}}",
-      "jointPayerTag": "Split paid ÷{{n}}",
+      "jointPayerTag": "Joint ÷{{n}}",
       "owedTitle": "Share owed",
       "ownPart": "Own {{amount}}",
       "sharedPart": "Shared {{amount}} ÷ {{n}}",
@@ -678,7 +684,7 @@
       "noPaid": "No paid expenses",
       "noOwed": "No shared expenses",
       "markRepaid": "Mark repaid",
-      "recordRepayment": "Record repayment",
+      "recordRepayment": "Record settlement repayment",
       "repaymentSection": "Repayments",
       "repaidTo": "{{from}} repaid {{to}}",
       "received": "Received",
@@ -739,7 +745,11 @@
       "formulaRepaid": "Repaid",
       "formulaReceived": "Received",
       "formulaResult": "Balance (net)",
-      "formulaEquation": "Balance = paid − owed + repaid − received"
+      "formulaEquation": "Balance = paid − owed + repaid − received",
+      "shareOfBill": "This amount is the share; bill {{bill}}",
+      "pendingShareNote": "Pending amounts are shares, not the full bill.",
+      "excludedCountNote": "{{count}} other bills are not split or already handled.",
+      "allExcluded": "Nothing pending ({{count}} bills marked not split)"
     },
     "charts": {
       "tabOverview": "Overview",
@@ -783,13 +793,14 @@
       "transferLine": "{{from}} owes {{to}} {{amount}}",
       "allSettled": "All settled ✓",
       "sharedSplitBy": "Shared costs split evenly by {{names}}",
-      "nameSeparator": ", "
+      "nameSeparator": ", ",
+      "daysWithSpend": "{{count}} days with spending"
     },
     "ledger": {
       "title": "Ledger",
       "titleScript": "Ledger",
       "payerChip": "Paid by: {{name}} ✕",
-      "jointPayer": "Split paid",
+      "jointPayer": "Joint",
       "clearPayerAria": "Clear paid-by filter",
       "payerLabel": "Paid by",
       "undated": "No date",
@@ -798,7 +809,7 @@
       "fixDateCta": "Add date",
       "jumpToUndatedAria": "Jump to undated ({{count}})",
       "searchAria": "Search",
-      "searchPlaceholder": "Search store, place, category…",
+      "searchPlaceholder": "Search store, place, category, person",
       "clearSearchAria": "Clear search",
       "filterBtn": "Filter",
       "toolsToggle": "Search and filters",
@@ -826,7 +837,14 @@
       "budgetOver": "Used {{pct}}% · Over {{over}}",
       "budgetRemaining": "{{amount}} left",
       "filteredBudgetAria": "Filtered share of budget {{pct}}%",
-      "defaultTripName": "Travel Diary"
+      "defaultTripName": "Travel Diary",
+      "personCountHint": "Person counts can overlap: a split bill can appear under more than one person",
+      "filterSummary": "Active filters: {{detail}}",
+      "filterSummaryPerson": "Person {{name}}",
+      "filterSummaryQuery": "Search {{query}}",
+      "filterSummaryCategory": "Category {{name}}",
+      "filterBadgeAria": "{{count}} sheet filters",
+      "budgetWholeTrip": "Whole trip"
     },
     "addForm": {
       "pricingDetails": "Tax (optional)",
@@ -849,7 +867,7 @@
       "amountPaidLabel": "Amount paid",
       "amountAria": "Amount",
       "payerLabel": "Paid by",
-      "jointPayer": "Split paid",
+      "jointPayer": "Joint",
       "excludeFromSplit": "Don't split",
       "paymentMethodLabel": "Payment method",
       "payCash": "Cash",
@@ -882,7 +900,13 @@
       "batchTitle": "Confirm receipt",
       "batchStageBack": "Keep & back",
       "batchSaveOne": "Save receipt",
-      "batchBackToList": "Back to list"
+      "batchBackToList": "Back to list",
+      "includeInSplit": "Include in split",
+      "subtotalPlainLabel": "Subtotal",
+      "discardTitle": "Leave this page?",
+      "discardBody": "Unsaved changes will not be saved.",
+      "discardStay": "Keep editing",
+      "discardLeave": "Leave without saving"
     },
     "batchScan": {
       "title": "Batch scan",
@@ -966,7 +990,7 @@
       "expandAria": "Show receipt details",
       "collapseAria": "Hide receipt details",
       "empty": "No line items recognized",
-      "notSum": "Line items may not add up to the receipt total.",
+      "notSum": "Line items may not add up to the receipt total (tax, discount, or unlisted items).",
       "qty": "Qty {{qty}}",
       "listPrice": "List price",
       "actualPrice": "Actual price",
@@ -1014,7 +1038,13 @@
       "confirmDeleteTitle": "Delete this expense?",
       "excludeFromSplit": "Not split",
       "spendAssignLabel": "Spending for",
-      "wholeBillSpendAssignLabel": "Whole bill · Spending for"
+      "wholeBillSpendAssignLabel": "Whole bill · Spending for",
+      "splitConcept": "Split",
+      "personShare": "{{name}}'s share",
+      "fullBill": "Full bill {{amount}}",
+      "assignOverwriteTitle": "Rewrite the whole bill?",
+      "assignOverwriteBody": "Item assignments will change to {{name}}.",
+      "assignOverwriteConfirm": "Rewrite whole bill"
     },
     "dayView": {
       "noTitle": "No title yet",
@@ -1075,7 +1105,9 @@
         "fuji": "Mt. Fuji",
         "wheel": "Ferris wheel",
         "onsen": "Onsen"
-      }
+      },
+      "tabHintItinerary": "Use the tabs for day spending",
+      "tabHintExpenses": "Use the tabs for itinerary"
     },
     "empty": {
       "ledgerFilteredTitle": "No matching expenses found",
@@ -1089,7 +1121,8 @@
       "dayExpensesHint": "Tap “+” or scan a receipt to log this day's moments.",
       "chartsPreTripHint": "Once your trip begins and expenses are logged, daily trends will appear here.",
       "chartsEmptyTitle": "No expenses yet",
-      "chartsEmptyHint": "Add or scan a receipt to see charts"
+      "chartsEmptyHint": "Add or scan a receipt to see charts",
+      "ledgerSearchEmptyTitle": "No expenses match \"{{query}}\""
     },
     "sync": {
       "saveFailed": "Couldn't sync to the cloud. Your changes are saved on this device.",

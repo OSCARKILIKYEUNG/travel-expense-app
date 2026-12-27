@@ -14,7 +14,15 @@ import IncludedTaxSection from './IncludedTaxSection';
 import PaidAmountFormula from './PaidAmountFormula';
 import { readIncludedTaxDisplayAmount } from './paidAmountFormula';
 import ReceiptItemsDisclosure, { Chevron } from './ReceiptItemsDisclosure';
-import { clearDraftAssignees, commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
+import { commitItemDrafts, createItemDrafts, itemAssigneeChoice, normalizeBillAssignee } from './receiptItemDraft';
+import {
+  allowLeave,
+  cancelLeave,
+  confirmLeave,
+  requestLeave,
+  setAddFormDirty,
+  setLeavePromptHandler,
+} from './leaveGuard';
 import { resolveReceiptItemSource } from './receiptItemsDisplay';
 import { DEFAULT_NEW_EXCLUDE_FROM_SPLIT, defaultNewExpensePayer, defaultPayer, defaultTime, saveBlockReason } from './refRules';
 import { isJointPayer, JOINT_PAYER } from './refShares';
@@ -426,6 +434,7 @@ export default function AddForm({
     if (itemErrors.length) setItemErrors([]);
     if (taxErrors.length) setTaxErrors([]);
     if (!valid) return;
+    allowLeave();
     const shouldForceZeroTax =
       explicitZeroTax ||
       (Boolean(initial) &&
@@ -577,18 +586,16 @@ export default function AddForm({
   const receiptTypeEvidence = String(
     restoredForm?.receiptType || initial?.receiptType || (!initial && activeDraft?.receiptType) || '',
   ).trim();
-  const isExclusiveMode = userPickedChip
-    ? taxChip === 'exclusive'
-    : receiptTypeEvidence === 'tax_exclusive';
+  const isExclusiveMode = taxChip === 'exclusive';
+  const isExemptMode = taxChip === 'exempt';
   const subtotalLabel = isExclusiveMode
     ? t('notebook.addForm.subtotalExclusiveLabel')
-    : t('notebook.addForm.subtotalInclusiveLabel');
-  const showIncludedTaxInput = userPickedChip
-    ? taxChip === 'included'
-    : Boolean(taxSource) && taxChip !== 'exempt';
-  const showOuterTaxInput = userPickedChip
-    ? taxChip === 'exclusive'
-    : Boolean(taxSource) && taxChip !== 'exempt';
+    : isExemptMode
+      ? t('notebook.addForm.subtotalPlainLabel')
+      : t('notebook.addForm.subtotalInclusiveLabel');
+  const showIncludedTaxInput =
+    taxChip !== 'exclusive' && taxChip !== 'exempt' && (taxChip === 'included' || Boolean(taxSource));
+  const showOuterTaxInput = taxChip !== 'exempt' && (taxChip === 'exclusive' || Boolean(taxSource));
   const handleSelectTaxChip = (chip) => {
     const nextChip = taxChip === chip ? null : chip;
     setTaxChip(nextChip);
@@ -666,10 +673,33 @@ export default function AddForm({
 
   const assignWholeBillSpending = (person) => {
     setF((s) => ({ ...s, assignedTo: person }));
-    setItemBundle((current) => ({
-      ...current,
-      drafts: clearDraftAssignees(current.drafts),
-    }));
+  };
+
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const formSnapshot = JSON.stringify({
+    f,
+    items: activeItemDrafts,
+    taxChip,
+    taxDraft,
+  });
+  const baselineRef = useRef(null);
+  if (baselineRef.current == null) baselineRef.current = formSnapshot;
+  const formDirty = formSnapshot !== baselineRef.current;
+
+  useEffect(() => {
+    setAddFormDirty(formDirty);
+    setLeavePromptHandler(() => setDiscardOpen(true));
+    return () => {
+      setAddFormDirty(false);
+      setLeavePromptHandler(null);
+    };
+  }, [formDirty]);
+
+  const requestFormLeave = () => {
+    requestLeave(() => {
+      allowLeave();
+      onCancel?.();
+    });
   };
 
   return (
@@ -690,7 +720,7 @@ export default function AddForm({
               batchContext?.onBackToBatch?.();
               return;
             }
-            onCancel?.();
+            requestFormLeave();
           }}
           className="jr-btn-paper inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-0 text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
         >
@@ -970,36 +1000,6 @@ export default function AddForm({
             </p>
           )}
         </div>
-
-        <div className="rounded-sm border border-ink-soft/45 bg-paper">
-          <button
-            type="button"
-            aria-expanded={advanced}
-            onClick={() => setAdvanced((v) => !v)}
-            className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left font-hand text-sm font-bold text-ink-soft transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route"
-          >
-            <span>{t('notebook.addForm.advancedToggle')}</span>
-            <span className={`transition-transform ${advanced ? 'rotate-180' : ''}`}>
-              {Icon.chevDown('h-3.5 w-3.5')}
-            </span>
-          </button>
-          {advanced && (
-            <div className="space-y-2 border-t border-dashed border-ink-soft/35 px-3 pb-3 pt-2">
-              <div>
-                <label htmlFor="ref-note2" className="mb-0.5 block font-hand text-meta text-ink-muted">
-                  {t('notebook.addForm.noteLabel')}
-                </label>
-                <textarea
-                  id="ref-note2"
-                  rows={2}
-                  className={`${field} resize-none`}
-                  value={f.note}
-                  onChange={set('note')}
-                />
-              </div>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Payment and ownership are primary transaction fields. */}
@@ -1053,7 +1053,10 @@ export default function AddForm({
         )}
 
         {(payers.length >= 2 || f.excludeFromSplit === true) && (
-          <div className="flex min-w-0 items-center">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="shrink-0 whitespace-nowrap font-hand text-sm font-bold text-ink-soft">
+              {t('notebook.expenseCard.splitConcept')}
+            </span>
             <button
               type="button"
               data-testid="exclude-from-split-toggle"
@@ -1065,7 +1068,9 @@ export default function AddForm({
                   : 'border-ink-soft/45 bg-paper text-ink hover:bg-paper-shade'
               }`}
             >
-              {t('notebook.addForm.excludeFromSplit')}
+              {f.excludeFromSplit === true
+                ? t('notebook.addForm.excludeFromSplit')
+                : t('notebook.addForm.includeInSplit')}
             </button>
           </div>
         )}
@@ -1114,6 +1119,7 @@ export default function AddForm({
         >
           <summary
             data-testid="tax-section-toggle"
+            aria-expanded={pricingOpen}
             onClick={(event) => {
               event.preventDefault();
               setPricingOpen((open) => !open);
@@ -1253,9 +1259,78 @@ export default function AddForm({
           composingRef={composingRef}
           people={people}
           billAssignedTo={f.assignedTo}
+          defaultOpen={Boolean(initial && Array.isArray(itemSource.items) && itemSource.items.length > 0)}
         />
 
+        <div className="rounded-sm border border-ink-soft/45 bg-paper">
+          <button
+            type="button"
+            aria-expanded={advanced}
+            onClick={() => setAdvanced((v) => !v)}
+            className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left font-hand text-sm font-bold text-ink-soft transition-colors hover:bg-paper-shade/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route"
+          >
+            <span>{t('notebook.addForm.noteLabel')}</span>
+            <span className={`transition-transform ${advanced ? 'rotate-180' : ''}`}>
+              {Icon.chevDown('h-3.5 w-3.5')}
+            </span>
+          </button>
+          {advanced && (
+            <div className="space-y-2 border-t border-dashed border-ink-soft/35 px-3 pb-3 pt-2">
+              <div>
+                <label htmlFor="ref-note2" className="mb-0.5 block font-hand text-meta text-ink-muted">
+                  {t('notebook.addForm.noteLabel')}
+                </label>
+                <textarea
+                  id="ref-note2"
+                  rows={2}
+                  className={`${field} resize-none`}
+                  value={f.note}
+                  onChange={set('note')}
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+
+      {discardOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('notebook.addForm.discardTitle')}
+          data-testid="form-discard-dialog"
+        >
+          <div className="w-full max-w-xs rounded-sm border border-ink-soft/60 bg-paper p-4 shadow-xl">
+            <p className="font-hand text-base font-bold text-ink">{t('notebook.addForm.discardTitle')}</p>
+            <p className="mt-1 break-words text-sm text-ink-soft">{t('notebook.addForm.discardBody')}</p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                data-testid="form-discard-stay"
+                onClick={() => {
+                  cancelLeave();
+                  setDiscardOpen(false);
+                }}
+                className="jr-btn-paper min-h-11 flex-1 whitespace-nowrap rounded-sm py-2.5 font-hand text-sm font-bold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              >
+                {t('notebook.addForm.discardStay')}
+              </button>
+              <button
+                type="button"
+                data-testid="form-discard-confirm"
+                onClick={() => {
+                  setDiscardOpen(false);
+                  confirmLeave();
+                }}
+                className="jr-btn-navy min-h-11 flex-1 whitespace-nowrap rounded-sm py-2.5 font-hand text-sm font-bold text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
+              >
+                {t('notebook.addForm.discardLeave')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* In-flow save bar at the bottom of the form content (above BottomNav on mobile) */}
       <div
@@ -1286,7 +1361,7 @@ export default function AddForm({
             <button
               type="button"
               data-testid="form-cancel"
-              onClick={onCancel}
+              onClick={requestFormLeave}
               className="jr-btn-paper inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap rounded-sm px-4 py-2.5 font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
             >
               {t('notebook.addForm.cancel')}

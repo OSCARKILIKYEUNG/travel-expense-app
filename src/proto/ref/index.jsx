@@ -41,6 +41,7 @@ import Home from './Home';
 import DayView from './DayView';
 import Ledger from './Ledger';
 import AddForm from './AddForm';
+import { requestLeave } from './leaveGuard';
 import ChartsView from './ChartsView';
 
 /**
@@ -48,10 +49,13 @@ import ChartsView from './ChartsView';
  * Local mock data only. No sign-in, no network.
  */
 const go = (hash, replace = false) => {
-  const url = `${window.location.pathname}${window.location.search}${hash ? `#${hash}` : ''}`;
-  if (replace) window.history.replaceState(null, '', url);
-  else window.history.pushState({ refPushed: true }, '', url);
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  const navigate = () => {
+    const url = `${window.location.pathname}${window.location.search}${hash ? `#${hash}` : ''}`;
+    if (replace) window.history.replaceState(null, '', url);
+    else window.history.pushState({ refPushed: true }, '', url);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  requestLeave(navigate);
 };
 
 function useRoute() {

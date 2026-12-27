@@ -544,7 +544,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     fireEvent.click(screen.getByTestId('settle-person-Oscar'));
     const sheet = screen.getByTestId('settle-sheet');
     expect(sheet.textContent).toContain("Oscar's split");
-    expect(sheet.textContent).toContain('Record repayment');
+    expect(sheet.textContent).toContain('Record settlement repayment');
     expect(sheet.textContent).not.toMatch(/[\u3400-\u9fff]/);
   });
 
@@ -692,7 +692,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     fireEvent.click(screen.getByTestId('settle-pending-exclude-e1'));
     expect(screen.getByTestId('toast').textContent).toContain('已設為不用分帳');
     expect(screen.queryByTestId('settle-pending-row-e1')).toBeNull();
-    expect(screen.getByTestId('settle-all-clear').textContent).toContain('全部已結清');
+    expect(screen.getByTestId('settle-all-clear').textContent).toContain('尚無待結算');
     fireEvent.click(screen.getByTestId('toast-undo'));
     expect(screen.getByTestId('settle-pending-row-e1')).toBeTruthy();
     unmount();

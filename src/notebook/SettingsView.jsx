@@ -649,7 +649,16 @@ export default function SettingsView({
       const parsed = await parseCalendarFile(file);
       if (!parsed.ok) {
         setImportPreview(null);
-        const key = parsed.error === 'format' ? 'export.importFormatError' : 'export.importFailed';
+        const key =
+          parsed.error === 'empty'
+            ? 'export.importEmptyError'
+            : parsed.error === 'headers'
+              ? 'export.importHeadersError'
+              : parsed.error === 'type'
+                ? 'export.importTypeError'
+                : parsed.error === 'format'
+                  ? 'export.importFormatError'
+                  : 'export.importFailed';
         setImportErrorKey(key);
         onToast?.(t(key));
         return;
@@ -840,7 +849,7 @@ export default function SettingsView({
             data-testid="account-signout"
             disabled={signingOut}
             onClick={handleSignOut}
-            className="inline-flex h-11 min-h-11 w-full items-center justify-center whitespace-nowrap rounded-sm border border-coral-ink/35 bg-coral-soft px-4 text-sm font-semibold text-coral-ink transition-colors hover:bg-coral-ink hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral-ink disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex h-11 min-h-11 items-center justify-center whitespace-nowrap rounded-sm border border-ink-soft/40 bg-paper px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route disabled:pointer-events-none disabled:opacity-50"
           >
             {signingOut ? t('notebook.settings.signingOut') : t('settings.signOut')}
           </button>
@@ -1266,6 +1275,11 @@ export default function SettingsView({
             {t('settings.peopleTitle')}
           </h2>
         </WashiLabel>
+        {(people.includes('我') || people.includes('旅伴') || people.includes('人物A') || people.includes('人物B')) && (
+          <p data-testid="people-rename-hint" className="text-meta text-ink-soft">
+            {t('notebook.settings.renameCompanionsHint')}
+          </p>
+        )}
         <div className="space-y-2">
           {people.map((p) => {
             const isShared = p === '共同';
@@ -1492,17 +1506,6 @@ export default function SettingsView({
           >
             {t('notebook.settings.importCalendar')}
           </button>
-          <button
-            type="button"
-            data-testid="reset-account"
-            onClick={() => {
-              setResetArmed(true);
-              setImportErrorKey('');
-            }}
-            className={`${dataBtnClass} text-coral-ink`}
-          >
-            {t('notebook.settings.resetAccount')}
-          </button>
         </div>
         <input
           ref={fileInputRef}
@@ -1537,6 +1540,12 @@ export default function SettingsView({
             {importPreview.counts.added === 0 && importPreview.counts.skipped === 0 ? (
               <p className="text-meta text-ink-soft">{t('notebook.settings.importNoRows')}</p>
             ) : null}
+            {(importPreview.accepted || []).slice(0, 6).map((row, index) => (
+              <p key={`accepted-${row.date}-${row.title}-${index}`} className="text-meta text-ink">
+                {t('notebook.settings.importWillAdd')}
+                {row.date || row.title ? ` · ${[row.date, row.title].filter(Boolean).join(' ')}` : ''}
+              </p>
+            ))}
             {importPreview.skipped.slice(0, 6).map((row, index) => (
               <p key={`${row.reason}-${row.label}-${index}`} className="text-meta text-ink-muted">
                 {t(
@@ -1604,6 +1613,25 @@ export default function SettingsView({
             </div>
           </div>
         ) : null}
+      </section>
+
+      <section className={sectionCardClass} data-testid="settings-danger-zone">
+        <WashiLabel tone="kraft" tilt={-1}>
+          <h2 className="whitespace-nowrap font-hand text-xs font-bold tracking-widest text-kraft-ink">
+            {t('notebook.settings.dangerTitle')}
+          </h2>
+        </WashiLabel>
+        <button
+          type="button"
+          data-testid="reset-account"
+          onClick={() => {
+            setResetArmed(true);
+            setImportErrorKey('');
+          }}
+          className={`${dataBtnClass} text-coral-ink`}
+        >
+          {t('notebook.settings.resetAccount')}
+        </button>
         {resetArmed ? (
           <div
             data-testid="reset-account-panel"
