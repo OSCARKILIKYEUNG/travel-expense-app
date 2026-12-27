@@ -275,7 +275,7 @@ describe('mobile Ledger search and filters', () => {
     renderLedger();
     fireEvent.click(screen.getByTestId('ledger-filter-btn'));
     const row = screen.getByTestId('filter-date-chips');
-    expect(row.className).toContain('flex-wrap');
+    expect(row.className).toContain('grid-cols-3');
     expect(row.className).not.toContain('overflow-x-auto');
     const chip = screen.getByTestId('filter-date-2026-10-01');
     expect(chip.textContent).toBe('10月1日');

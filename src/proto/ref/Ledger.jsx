@@ -788,7 +788,7 @@ export default function Ledger({
                   {t('notebook.ledger.dateLabel')}
                 </p>
                 <div
-                  className="flex w-full max-w-full min-w-0 flex-wrap gap-2"
+                  className="grid w-full max-w-full min-w-0 grid-cols-3 gap-2 box-border"
                   role="group"
                   aria-label={t('notebook.ledger.dateLabel')}
                   data-testid="filter-date-chips"
