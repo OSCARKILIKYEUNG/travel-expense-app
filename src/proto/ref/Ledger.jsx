@@ -712,11 +712,13 @@ export default function Ledger({
                   className="flex flex-wrap gap-2"
                   role="group"
                   aria-label={t('notebook.ledger.categoryLabel')}
+                  data-testid="filter-category-chips"
                 >
                   {['全部', ...REF_CATEGORIES].map((cat) => (
                     <Chip
                       key={cat}
                       testid={`filter-cat-${cat}`}
+                      fit="wrap"
                       active={category === cat}
                       onClick={() => setCategory(cat)}
                     >

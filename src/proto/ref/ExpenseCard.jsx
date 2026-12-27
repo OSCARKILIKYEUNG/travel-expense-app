@@ -583,6 +583,8 @@ export function ChipRow({ children, label }) {
 
 export function Chip({ active, onClick, children, testid, title, ariaLabel, fit = 'segment' }) {
   const contentFit = fit === 'content';
+  const wrapFit = fit === 'wrap';
+  const fitClass = contentFit ? 'w-full min-w-0' : wrapFit ? 'w-auto flex-none' : 'flex-1 truncate';
   return (
     <button
       type="button"
@@ -591,7 +593,7 @@ export function Chip({ active, onClick, children, testid, title, ariaLabel, fit 
       aria-label={ariaLabel}
       title={title}
       onClick={onClick}
-      className={`seg-item btn-secondary-shell inline-flex ${contentFit ? 'w-full min-w-0' : 'flex-1 truncate'} min-h-11 min-w-11 max-w-full shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-sm border px-2.5 py-1.5 font-hand text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
+      className={`seg-item btn-secondary-shell inline-flex ${fitClass} min-h-11 min-w-11 max-w-full shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-sm border px-2.5 py-1.5 font-hand text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
         active
           ? 'is-selected border-ink-soft bg-tape-navy font-bold text-paper'
           : 'border-ink-soft/45 bg-paper font-medium text-ink-soft hover:bg-paper-shade hover:text-ink'

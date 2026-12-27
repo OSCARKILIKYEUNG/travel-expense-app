@@ -284,6 +284,25 @@ describe('mobile Ledger search and filters', () => {
     expect(chip.className).not.toContain('truncate');
   });
 
+  it('wraps category chips in the filter sheet so icon and label are not clipped', () => {
+    installMatchMedia(true);
+    renderLedger();
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    const row = screen.getByTestId('filter-category-chips');
+    expect(row.className).toContain('flex-wrap');
+    expect(row.className).not.toContain('overflow-x-auto');
+    for (const cat of ['全部', '飲食', '交通', '購物', '住宿', '娛樂', '其他']) {
+      const chip = screen.getByTestId(`filter-cat-${cat}`);
+      expect(chip.className).not.toContain('truncate');
+      expect(chip.className).not.toContain('flex-1');
+      expect(chip.className).toContain('w-auto');
+      expect(chip.textContent).toContain(cat);
+    }
+    const personChip = screen.getByRole('group', { name: '篩選人物' }).querySelector('button');
+    expect(personChip.className).toContain('flex-1');
+    expect(personChip.className).toContain('truncate');
+  });
+
   it('shows an active payer filter summary and keeps the filtered total', () => {
     installMatchMedia(true);
     renderLedger({ initialFilters: { payer: 'A' } });
