@@ -31,6 +31,7 @@ export default function PaidAmountFormula({
   paidAmount,
   includedTaxAmount,
   receiptType,
+  taxMode,
 }) {
   const { t } = useTranslation();
   const shouldShow =
@@ -48,7 +49,11 @@ export default function PaidAmountFormula({
     includedTaxAmount,
     receiptType,
   });
-  const hasOuterTax = hasNonZeroTerm(tax);
+  const mode = taxMode
+    || (receiptType === 'tax_exclusive' ? 'exclusive' : null)
+    || (receiptType === 'tax_exempt' || receiptType === 'instant_tax_free' || receiptType === 'net_tax_free' ? 'exempt' : null);
+  const hasOuterTax = mode === 'exclusive' || (mode == null && hasNonZeroTerm(tax));
+  const showIncludedNote = mode !== 'exclusive' && mode !== 'exempt';
   const taxNum = parseFiniteTerm(tax);
   const taxText = taxNum === null ? null : Object.is(taxNum, -0) ? '0' : String(taxNum);
   const blank = t('notebook.paidFormula.blank');
@@ -77,9 +82,11 @@ export default function PaidAmountFormula({
               discount: described.discountText ?? blank,
             })}
       </p>
-      <p data-testid="paid-formula-included-note" className="m-0 break-words text-sm text-ink-soft">
-        {note}
-      </p>
+      {showIncludedNote && (
+        <p data-testid="paid-formula-included-note" className="m-0 break-words text-sm text-ink-soft">
+          {note}
+        </p>
+      )}
     </div>
   );
 }

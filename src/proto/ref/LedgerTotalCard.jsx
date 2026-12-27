@@ -16,13 +16,16 @@ function FilteredStamp({ label }) {
   );
 }
 
-function BudgetBlock({ budget, filtered, t }) {
+function BudgetBlock({ budget, filtered, personFiltered, t }) {
   const rem = budgetRemaining(budget?.budget, budget?.spent);
   if (!budget || !rem) return null;
 
-  const leftText = rem.over
+  const usedText = rem.over
     ? t('notebook.ledger.budgetOver', { pct: budget.pct, over: fmtHKD(rem.overBy) })
     : t('notebook.ledger.budgetUsed', { pct: budget.pct });
+  const leftText = personFiltered
+    ? `${t('notebook.ledger.budgetWholeTrip')} · ${usedText}`
+    : usedText;
   const rightText = t('notebook.ledger.budgetRemaining', { amount: fmtHKD(rem.remaining) });
 
   const barPct = Math.min(100, Math.max(0, Number(budget.barPct) || 0));
@@ -153,6 +156,7 @@ export default function LedgerTotalCard({
   summary,
   tripCurrency = 'JPY',
   accountingCurrency = 'HKD',
+  personFiltered = false,
 }) {
   const { t } = useTranslation();
   const hkd = summary?.hkd ?? 0;
@@ -216,7 +220,7 @@ export default function LedgerTotalCard({
         </p>
       )}
 
-      {budget ? <BudgetBlock budget={budget} filtered={filtered} t={t} /> : null}
+      {budget ? <BudgetBlock budget={budget} filtered={filtered} personFiltered={personFiltered} t={t} /> : null}
     </section>
   );
 }

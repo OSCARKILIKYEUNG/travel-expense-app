@@ -370,10 +370,10 @@ function matrixToRecords(matrix) {
   const rows = Array.isArray(matrix) ? matrix : [];
   let start = 0;
   while (start < rows.length && isEmptyRow(rows[start])) start += 1;
-  if (start >= rows.length) return { ok: false, error: 'format', records: [] };
+  if (start >= rows.length) return { ok: false, error: 'empty', records: [] };
   const index = mapHeaders(rows[start]);
   if (index.date == null || index.title == null) {
-    return { ok: false, error: 'format', records: [] };
+    return { ok: false, error: 'headers', records: [] };
   }
   const records = [];
   for (let i = start + 1; i < rows.length; i += 1) {
@@ -389,7 +389,7 @@ function matrixToRecords(matrix) {
  */
 export function parseCalendarCsv(text) {
   if (text == null || String(text).trim() === '') {
-    return { ok: false, error: 'format', records: [] };
+    return { ok: false, error: 'empty', records: [] };
   }
   return matrixToRecords(parseCsvMatrix(text));
 }
@@ -470,7 +470,7 @@ function isExcelFile(name, mime) {
  * @param {Blob & { name?: string }} file
  */
 export async function parseCalendarFile(file) {
-  if (!file) return { ok: false, error: 'format', records: [] };
+  if (!file) return { ok: false, error: 'empty', records: [] };
   const name = String(file.name || '').toLowerCase();
   const mime = String(file.type || '').toLowerCase();
   try {
@@ -480,10 +480,10 @@ export async function parseCalendarFile(file) {
     }
     if (isExcelFile(name, mime)) {
       const buf = await readFileBuffer(file);
-      if (!buf) return { ok: false, error: 'format', records: [] };
+      if (!buf) return { ok: false, error: 'empty', records: [] };
       return parseCalendarXlsx(buf);
     }
-    return { ok: false, error: 'format', records: [] };
+    return { ok: false, error: 'type', records: [] };
   } catch {
     return { ok: false, error: 'failed', records: [] };
   }

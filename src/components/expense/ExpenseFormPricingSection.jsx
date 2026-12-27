@@ -29,9 +29,18 @@ export default function ExpenseFormPricingSection({
   idPrefix,
 }) {
   const { t } = useTranslation();
-  const subtotalLabel = form?.receiptType === 'tax_exclusive'
+  const receiptType = form?.receiptType;
+  const isExclusive = receiptType === 'tax_exclusive';
+  const isExempt =
+    receiptType === 'tax_exempt' ||
+    receiptType === 'instant_tax_free' ||
+    receiptType === 'net_tax_free';
+  const subtotalLabel = isExclusive
     ? t('editExpense.subtotalExclusive')
-    : t('editExpense.subtotal');
+    : isExempt
+      ? t('notebook.addForm.subtotalPlainLabel')
+      : t('editExpense.subtotal');
+  const showOuterTaxInput = !isExempt && receiptType !== 'tax_inclusive';
   const newNameRef = useRef(null);
   const newPriceRef = useRef(null);
   const [draftItemAssign, setDraftItemAssign] = useState(() => form.assignedTo || defaultAssignee);
@@ -145,19 +154,21 @@ export default function ExpenseFormPricingSection({
               className="input-field"
             />
           </div>
-          <div>
-            <label htmlFor={`${idPrefix}-tax`} className="block text-meta text-ink-muted mb-0.5">
-              {t('addExpense.tax')}
-            </label>
-            <input
-              id={`${idPrefix}-tax`}
-              type="number"
-              step="0.01"
-              value={form.tax || ''}
-              onChange={(e) => patch({ tax: parseFloat(e.target.value) || 0 })}
-              className="input-field"
-            />
-          </div>
+          {showOuterTaxInput && (
+            <div>
+              <label htmlFor={`${idPrefix}-tax`} className="block text-meta text-ink-muted mb-0.5">
+                {t('addExpense.tax')}
+              </label>
+              <input
+                id={`${idPrefix}-tax`}
+                type="number"
+                step="0.01"
+                value={form.tax || ''}
+                onChange={(e) => patch({ tax: parseFloat(e.target.value) || 0 })}
+                className="input-field"
+              />
+            </div>
+          )}
           <div>
             <label htmlFor={`${idPrefix}-taxrefund`} className="block text-meta text-ink-muted mb-0.5">
               {t('editExpense.taxRefund')}

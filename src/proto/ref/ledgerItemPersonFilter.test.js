@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Ledger person filter also narrows expanded 明細 rows to that spend attribution.
- * DayView cards keep the full item list. Totals and which cards appear stay unchanged.
+ * DayView cards follow the same person filter and 只顯示／顯示全部 bar.
  */
 import { createElement, useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -347,7 +347,7 @@ describe('Ledger 明細 person filter', () => {
     expect(screen.getByTestId('ledger-total-amount').textContent).toBeTruthy();
   });
 
-  it('leaves DayView 明細 unfiltered even when the day person chip is OSCAR', () => {
+  it('filters DayView 明細 when the day person chip is OSCAR and shows the toggle bar', () => {
     render(
       createElement(
         I18nextProvider,
@@ -371,8 +371,11 @@ describe('Ledger 明細 person filter', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /^OSCAR \(/ }));
     expandItems();
+    expect(screen.getAllByTestId('receipt-item-row')).toHaveLength(3);
+    expect(screen.getByTestId('receipt-items-person-filter')).toBeTruthy();
+    expect(within(screen.getByTestId('receipt-items-list')).queryByText('杯子')).toBeNull();
+    fireEvent.click(screen.getByTestId('receipt-items-person-filter-toggle'));
     expect(screen.getAllByTestId('receipt-item-row')).toHaveLength(9);
-    expect(screen.queryByTestId('receipt-items-person-filter')).toBeNull();
     expect(within(screen.getByTestId('receipt-items-list')).getByText('杯子')).toBeTruthy();
   });
 });

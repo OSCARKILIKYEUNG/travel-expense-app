@@ -418,15 +418,19 @@ describe('expense ticket sticker', () => {
 
   it('shows the localized 共付 label and hides it for a named payer', async () => {
     const joint = renderCard(card({ payer: '共付', items: [], scanned: false }));
-    expect(joint.getByTestId('expense-payer').textContent).toBe('共付');
+    expect(joint.getByTestId('expense-concept-payer').textContent).toContain('付款人');
+    expect(joint.getByTestId('expense-concept-payer').textContent).toContain('共付');
+    expect(joint.queryByTestId('expense-payer')).toBeNull();
     joint.unmount();
 
     const named = renderCard(card({ payer: 'Oscar', items: [], scanned: false }));
+    expect(named.getByTestId('expense-concept-payer').textContent).toContain('Oscar');
     expect(named.queryByTestId('expense-payer')).toBeNull();
     named.unmount();
 
     await i18n.changeLanguage('en');
     const en = renderCard(card({ payer: ' 共付 ', items: [], scanned: false }));
-    expect(en.getByTestId('expense-payer').textContent).toBe('Split paid');
+    expect(en.getByTestId('expense-concept-payer').textContent).toContain('Joint');
+    expect(en.queryByTestId('expense-payer')).toBeNull();
   });
 });

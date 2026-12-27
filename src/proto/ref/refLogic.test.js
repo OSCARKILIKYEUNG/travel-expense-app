@@ -9,6 +9,7 @@ import {
   filterExpenses,
   fmtHKD,
   fmtHKDShort,
+  formatFilterDateChip,
   groupLedger,
   parseRoute,
   personCounts,
@@ -64,6 +65,10 @@ describe('display', () => {
   it('formats zh-HK dates instead of mm/dd/yyyy', () => {
     expect(zhDate('2026-10-22')).toBe('10月22日 週四');
     expect(zhDate('')).toBe('無日期');
+  });
+  it('shortens filter date chips so weekday stays in the full date label', () => {
+    expect(formatFilterDateChip('2026-01-28')).toBe('1月28日');
+    expect(formatFilterDateChip('2026-01-28', { lang: 'en' })).toBe('Jan 28');
   });
   it('keeps the day strip on one line by shortening the title, not the font', () => {
     expect(dayStrip({ n: 5, title: '富士山一日遊', hkd: 1086 })).toBe('Day 5・富士山一日遊・HKD $1,086');
@@ -141,6 +146,61 @@ describe('ledger (帳本) and dayExpenses', () => {
     expect(filterExpenses(trip.expenses, { payer: 'Oscar' }, REF_PEOPLE)).toHaveLength(10);
     expect(filterExpenses(trip.expenses, { payer: '阿明' }, REF_PEOPLE)).toHaveLength(7);
     expect(filterExpenses(trip.expenses, { payment: 'card', payer: 'Oscar' }, REF_PEOPLE)).toHaveLength(5);
+  });
+  it('searches person, assignee, 共同 and 共付 names on the expense', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const list = [
+      {
+        id: 'a',
+        store: '無印',
+        place: '東京',
+        category: '購物',
+        assignedTo: '共同',
+        payer: 'OSCAR',
+        items: [{ name: '杯子', assignedTo: 'BARBIE' }],
+      },
+      {
+        id: 'b',
+        store: '壽司',
+        place: '銀座',
+        category: '飲食',
+        assignedTo: 'OSCAR',
+        payer: '共付',
+      },
+      {
+        id: 'c',
+        store: '電車',
+        place: '新宿',
+        category: '交通',
+        assignedTo: '',
+        payer: 'BARBIE',
+      },
+    ];
+    expect(filterExpenses(list, { query: 'OSCAR' }, people).map((e) => e.id)).toEqual(['a', 'b']);
+    expect(filterExpenses(list, { query: 'BARBIE' }, people).map((e) => e.id)).toEqual(['a', 'c']);
+    expect(filterExpenses(list, { query: '共同' }, people).map((e) => e.id)).toEqual(['a', 'c']);
+    expect(filterExpenses(list, { query: '共付' }, people).map((e) => e.id)).toEqual(['b']);
+  });
+  it('uses person shares for day-group totals when a person filter is on', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const bill = {
+      id: 'split',
+      date: '2026-12-24',
+      store: '無印',
+      hkdAmount: 90,
+      assignedTo: '共同',
+      items: [
+        { name: '襪子', price: 30, assignedTo: 'OSCAR' },
+        { name: '杯子', price: 60, assignedTo: 'BARBIE' },
+      ],
+      currency: 'HKD',
+      originalAmount: 90,
+    };
+    const all = groupLedger([bill]);
+    expect(all[0].total).toBe(90);
+    const oscar = groupLedger([bill], { person: 'OSCAR', people });
+    expect(oscar[0].total).toBeGreaterThan(0);
+    expect(oscar[0].total).toBeLessThan(90);
   });
 });
 

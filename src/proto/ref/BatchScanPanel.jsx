@@ -289,7 +289,7 @@ export default function BatchScanPanel({
                     {formatCompactMoney(amount, currency)}
                     {currency !== homeCode && homeAmount != null ? (
                       <span className="ml-1 text-xs font-normal text-ink-muted">
-                        / {formatCompactMoney(homeAmount, homeCode)}
+                        ≈ {formatCompactMoney(homeAmount, homeCode)}
                       </span>
                     ) : null}
                   </span>

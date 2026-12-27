@@ -83,7 +83,7 @@ describe('included tax editor', () => {
     expect(amount.style.fontSize).toBe('16px');
     expect(amount.style.minHeight).toBe('44px');
     expect(screen.getByLabelText('已含消費稅（不另加）')).toBe(amount);
-    expect(screen.getByText('只顯示，不加進實付')).toBeTruthy();
+    expect(screen.getByText('只作記錄，不加進實付')).toBeTruthy();
     expect(screen.getAllByTestId('included-tax-row-tax')[0].value).toBe('40');
     expect(screen.getAllByTestId('included-tax-row-tax')[1].value).toBe('42');
 
@@ -133,6 +133,7 @@ describe('included tax editor', () => {
     expect(screen.getByTestId('included-tax-amount').value).toBe('８');
 
     fireEvent.click(screen.getByTestId('form-cancel'));
+    fireEvent.click(screen.getByTestId('form-discard-confirm'));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
     expect(draft.includedTaxAmount).toBe(82);
@@ -168,6 +169,7 @@ describe('included tax editor', () => {
       scanState: { status: 'ready', token: 'scan-label', draft },
     });
     expect(screen.getByText('商品小計（含稅）')).toBeTruthy();
+    expect(screen.queryByLabelText('另加消費稅')).toBeNull();
     inclusive.unmount();
 
     renderForm({
@@ -181,8 +183,9 @@ describe('included tax editor', () => {
         category: '飲食',
       },
     });
-    expect(screen.getByText('商品小計（含稅）')).toBeTruthy();
-    expect(screen.queryByText('商品小計（未稅）')).toBeNull();
+    expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
+    expect(screen.queryByText('商品小計（含稅）')).toBeNull();
+    expect(screen.queryByTestId('included-tax')).toBeNull();
     expect(screen.getByLabelText('另加消費稅').value).toBe('210');
   });
 
@@ -245,7 +248,7 @@ describe('included tax editor', () => {
     expect(screen.getAllByTestId('included-tax-row-tax')[0].value).toBe('40');
     expect(screen.getAllByTestId('included-tax-row-tax')[1].value).toBe('42');
     expect(screen.getByLabelText('商品小計（含稅）').value).toBe('1015');
-    expect(screen.getByText('只顯示，不加進實付')).toBeTruthy();
+    expect(screen.getByText('只作記錄，不加進實付')).toBeTruthy();
     expect(screen.queryByText('已含消費稅合計')).toBeNull();
     expect(screen.queryByText('清除已含消費稅')).toBeNull();
     fireEvent.click(screen.getByTestId('form-save'));
@@ -319,7 +322,9 @@ describe('included tax editor', () => {
     fireEvent.click(screen.getByTestId('tax-mode-exclusive'));
     expect(screen.getByTestId('tax-mode-exclusive').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
+    expect(screen.queryByText('商品小計（含稅）')).toBeNull();
     expect(screen.queryByTestId('included-tax')).toBeNull();
+    expect(screen.queryByText('內含消費稅金額')).toBeNull();
     fireEvent.change(screen.getByLabelText('另加消費稅'), { target: { value: '100' } });
     expect(screen.getByTestId('paid-formula-equation').textContent).toBe(
       '實付金額 = 商品小計 + 另加消費稅 + 退稅優惠 + 折扣',

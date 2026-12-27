@@ -76,6 +76,8 @@ describe('ExpenseCard whole-bill spending assign', () => {
     expect(screen.getByTestId('expense-spend-assign-mixed').textContent).toBe('已分項');
 
     fireEvent.click(within(group).getByTestId('expense-spend-assign-OSCAR'));
+    expect(onAssignExpense).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('expense-assign-overwrite-confirm'));
     expect(onAssignExpense).toHaveBeenCalledTimes(1);
     expect(onAssignExpense.mock.calls[0][0]).toBe(expense);
     expect(onAssignExpense.mock.calls[0][1]).toBe('OSCAR');
@@ -131,6 +133,7 @@ describe('Ledger whole-bill spending assign', () => {
     render(createElement(I18nextProvider, { i18n }, createElement(Harness)));
     fireEvent.click(screen.getByTestId('receipt-items-toggle'));
     fireEvent.click(screen.getByTestId('expense-spend-assign-BARBIE'));
+    fireEvent.click(screen.getByTestId('expense-assign-overwrite-confirm'));
     expect(screen.getByTestId('expense-spend-assign-BARBIE').getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByTestId('expense-spend-assign-mixed')).toBeNull();
 
@@ -145,7 +148,7 @@ describe('Ledger whole-bill spending assign', () => {
 });
 
 describe('AddForm whole-bill spending assign', () => {
-  it('shows 花費歸屬 chips separate from 付款人 and clears item overrides on save', () => {
+  it('shows 花費歸屬 chips separate from 付款人 and keeps item overrides on save', () => {
     const onSave = vi.fn();
     render(createElement(
       I18nextProvider,
@@ -173,8 +176,7 @@ describe('AddForm whole-bill spending assign', () => {
     expect(screen.getByTestId('form-payer-BARBIE').getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByTestId('form-spend-assign-OSCAR'));
-    expect(screen.queryByTestId('form-spend-assign-mixed')).toBeNull();
-    expect(screen.getByTestId('form-spend-assign-OSCAR').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('form-spend-assign-mixed').textContent).toBe('已分項');
     expect(screen.getByTestId('form-payer-BARBIE').getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByTestId('form-save'));
@@ -183,7 +185,9 @@ describe('AddForm whole-bill spending assign', () => {
     expect(payload.assignedTo).toBe('OSCAR');
     expect(payload.payer).toBe('BARBIE');
     expect(Array.isArray(payload.items)).toBe(true);
-    expect(payload.items.every((item) => !Object.prototype.hasOwnProperty.call(item, 'assignedTo'))).toBe(true);
+    expect(payload.items[0].assignedTo).toBe('OSCAR');
+    expect(payload.items[1].assignedTo).toBe('BARBIE');
+    expect(payload.items[2].assignedTo).toBe('共同');
   });
 });
 

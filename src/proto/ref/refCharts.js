@@ -372,6 +372,44 @@ export function settleUp(expenses, people, exchangeRates = null, settlements = [
 }
 
 /**
+ * Round displayed percents so they sum to 100 when the grand total is positive
+ * and every row is non-negative. Amounts themselves stay unchanged.
+ * @param {number[]} totals
+ * @param {number} grand
+ * @returns {number[]}
+ */
+function roundedPercentsSummingTo100(totals, grand) {
+  if (!(grand > 0) || totals.some((n) => Number(n) < 0)) {
+    return totals.map((total) => (grand !== 0 ? Math.round((Number(total) / grand) * 100) : 0));
+  }
+  const parts = totals.map((total, i) => {
+    const amount = Number(total) || 0;
+    const exact = (amount / grand) * 100;
+    const base = Math.floor(exact + 1e-9);
+    return { i, base, rem: exact - base, total: amount };
+  });
+  const pcts = parts.map((p) => (p.total > 0 ? p.base : 0));
+  let leftover = 100 - pcts.reduce((sum, n) => sum + n, 0);
+  const order = parts
+    .filter((p) => p.total > 0)
+    .sort((a, b) => b.rem - a.rem || b.total - a.total || a.i - b.i);
+  let idx = 0;
+  while (leftover > 0 && order.length) {
+    pcts[order[idx % order.length].i] += 1;
+    leftover -= 1;
+    idx += 1;
+  }
+  while (leftover < 0 && order.length) {
+    const reverse = [...order].reverse();
+    const target = reverse.find((p) => pcts[p.i] > 0);
+    if (!target) break;
+    pcts[target.i] -= 1;
+    leftover += 1;
+  }
+  return pcts;
+}
+
+/**
  * Bucket totals from expense allocation. 共同 is shown when it is in `people` or its total is above 0.
  * Count is the number of expenses with a positive share in that bucket.
  * `shares` are each participant's personOwed summed across every expense,
@@ -403,10 +441,11 @@ export function assigneeSplit(expenses, people, exchangeRates = null) {
     grand += Number(e?.hkdAmount) || 0;
     const alloc = expenseAllocation(e, peopleList, exchangeRates);
     for (const [who, share] of Object.entries(alloc)) {
-      if (!(share > 0)) continue;
+      const amount = Number(share);
+      if (!Number.isFinite(amount) || amount === 0) continue;
       if (who !== '共同' && !buckets.has(who)) unknownOrder.push(who);
       const bucket = ensure(who);
-      bucket.total += share;
+      bucket.total += amount;
       bucket.count += 1;
     }
   }
@@ -417,14 +456,14 @@ export function assigneeSplit(expenses, people, exchangeRates = null) {
       person,
       total,
       count,
-      pct: grand > 0 ? Math.round((total / grand) * 100) : 0,
+      pct: 0,
     };
   };
 
   const rows = [];
   const seen = new Set();
   const shared = buckets.get('共同');
-  if (peopleList.includes('共同') || (shared && shared.total > 0)) {
+  if (peopleList.includes('共同') || (shared && shared.total !== 0)) {
     rows.push(rowFor('共同'));
     seen.add('共同');
   }
@@ -438,6 +477,14 @@ export function assigneeSplit(expenses, people, exchangeRates = null) {
     seen.add(who);
     rows.push(rowFor(who));
   }
+
+  const pcts = roundedPercentsSummingTo100(
+    rows.map((row) => row.total),
+    grand,
+  );
+  rows.forEach((row, i) => {
+    row.pct = pcts[i];
+  });
 
   const participants = settlementParticipants(peopleList);
   const shareTotals = Object.fromEntries(participants.map((person) => [person, 0]));

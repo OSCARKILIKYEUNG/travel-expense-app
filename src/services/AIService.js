@@ -73,7 +73,7 @@ export async function parseReceipt(file, customExpenseCategories = [], accessTok
   }
   if (!res.ok) {
     const err = new Error(
-      data.code === 'gemini_timeout' ? i18n.t('errors.parseReceiptTimeout') : (data.error || `API 請求失敗: ${res.status}`),
+      data.code === 'gemini_timeout' ? i18n.t('errors.parseReceiptTimeout') : (data.error || i18n.t('errors.parseReceipt', { status: res.status })),
     );
     err.code = data.code || `http_${res.status}`;
     err.billing = data.billing || null;

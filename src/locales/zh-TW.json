@@ -21,7 +21,10 @@
     "grandTotal": "總計",
     "importFormatError": "格式錯誤",
     "importFailed": "匯入失敗",
-    "backupFilename": "旅遊記帳_完整備份"
+    "backupFilename": "旅遊記帳_完整備份",
+    "importEmptyError": "檔案是空的",
+    "importHeadersError": "找不到日期或行程欄",
+    "importTypeError": "不支援此檔案類型"
   },
   "app": {
     "brand": "旅遊手帳"
@@ -131,7 +134,7 @@
     "dupHashTitle": "發現相同的單據檔案",
     "dupHashBody": "這張單據似乎已上傳過（{{store}}・{{date}}）。",
     "dupHashSameFileBody": "這張單據似乎已上傳過（同一檔案）。",
-    "dupHashSkip": "略過（不用額度）",
+    "dupHashSkip": "略過此檔（不扣掃描次數）",
     "dupHashScan": "仍然掃描",
     "dupHashContinue": "繼續",
     "proQuotaReadyShort": "AI 掃描不限次，隨時可用。"
@@ -642,7 +645,10 @@
       "resetAccountConfirm": "確認清除",
       "resetAccountCancel": "取消",
       "aboutTitle": "關於旅遊手帳",
-      "aboutSummary": "原幣合計 {{amount}} · 旅遊手帳模式"
+      "aboutSummary": "原幣合計 {{amount}} · 旅遊手帳模式",
+      "renameCompanionsHint": "請為旅伴改名",
+      "dangerTitle": "帳戶資料",
+      "importWillAdd": "將新增"
     },
     "toast": {
       "undo": "撤銷",
@@ -678,7 +684,7 @@
       "noPaid": "尚無付款記錄",
       "noOwed": "尚無應付項目",
       "markRepaid": "標記已還",
-      "recordRepayment": "記錄還款",
+      "recordRepayment": "記錄結算還款",
       "repaymentSection": "還款",
       "repaidTo": "{{from}} 還 {{to}}",
       "received": "已收",
@@ -739,7 +745,11 @@
       "formulaRepaid": "已還",
       "formulaReceived": "已收",
       "formulaResult": "結餘（淨額）",
-      "formulaEquation": "結餘 = 已支付 − 應付 + 已還 − 已收"
+      "formulaEquation": "結餘 = 已支付 − 應付 + 已還 − 已收",
+      "shareOfBill": "此金額是應分份額，全單 {{bill}}",
+      "pendingShareNote": "待結算金額是應分份額，不是全單。",
+      "excludedCountNote": "其餘 {{count}} 筆為不用分帳或已處理。",
+      "allExcluded": "尚無待結算（{{count}} 筆設為不用分帳）"
     },
     "charts": {
       "tabOverview": "概覽",
@@ -783,7 +793,8 @@
       "transferLine": "{{from}} 應還 {{to}} {{amount}}",
       "allSettled": "已全部結清 ✓",
       "sharedSplitBy": "共同消費由 {{names}} 平分",
-      "nameSeparator": "、"
+      "nameSeparator": "、",
+      "daysWithSpend": "{{count}} 日有消費"
     },
     "ledger": {
       "title": "帳本",
@@ -798,7 +809,7 @@
       "fixDateCta": "補日期",
       "jumpToUndatedAria": "跳至無日期（{{count}} 筆）",
       "searchAria": "搜尋",
-      "searchPlaceholder": "搜尋店舖、地點、類別…",
+      "searchPlaceholder": "搜尋店舖、地點、類別、人物",
       "clearSearchAria": "清除搜尋",
       "filterBtn": "篩選",
       "toolsToggle": "搜尋與篩選",
@@ -826,7 +837,14 @@
       "budgetOver": "已用 {{pct}}% · 超支 {{over}}",
       "budgetRemaining": "剩餘 {{amount}}",
       "filteredBudgetAria": "已篩選佔預算 {{pct}}%",
-      "defaultTripName": "旅遊手札"
+      "defaultTripName": "旅遊手札",
+      "personCountHint": "人物計數可重複：一筆分項消費可出現在多於一人",
+      "filterSummary": "目前篩選：{{detail}}",
+      "filterSummaryPerson": "人物 {{name}}",
+      "filterSummaryQuery": "搜尋 {{query}}",
+      "filterSummaryCategory": "類別 {{name}}",
+      "filterBadgeAria": "篩選 {{count}} 項",
+      "budgetWholeTrip": "全旅程"
     },
     "addForm": {
       "pricingDetails": "稅項（選填）",
@@ -882,7 +900,13 @@
       "batchTitle": "確認收據",
       "batchStageBack": "暫存返回",
       "batchSaveOne": "儲存這張",
-      "batchBackToList": "返回清單"
+      "batchBackToList": "返回清單",
+      "includeInSplit": "要分帳",
+      "subtotalPlainLabel": "商品小計",
+      "discardTitle": "離開此頁？",
+      "discardBody": "未儲存的修改將不儲存。",
+      "discardStay": "繼續編輯",
+      "discardLeave": "不儲存並離開"
     },
     "batchScan": {
       "title": "批量掃描",
@@ -966,7 +990,7 @@
       "expandAria": "展開收據明細",
       "collapseAria": "收合收據明細",
       "empty": "未辨識到明細",
-      "notSum": "明細不一定等於收據總額。",
+      "notSum": "明細不一定等於收據總額（稅項、折扣或未列出項目）。",
       "qty": "數量 {{qty}}",
       "listPrice": "標價",
       "actualPrice": "實價",
@@ -1014,7 +1038,13 @@
       "confirmDeleteTitle": "刪除這筆消費？",
       "excludeFromSplit": "不分帳",
       "spendAssignLabel": "花費歸屬",
-      "wholeBillSpendAssignLabel": "整張單 花費歸屬"
+      "wholeBillSpendAssignLabel": "整張單 花費歸屬",
+      "splitConcept": "分帳",
+      "personShare": "{{name}} 份額",
+      "fullBill": "全單 {{amount}}",
+      "assignOverwriteTitle": "確定改寫整張單？",
+      "assignOverwriteBody": "已分項的明細會改為 {{name}}。",
+      "assignOverwriteConfirm": "改寫整張單"
     },
     "dayView": {
       "noTitle": "尚無標題",
@@ -1075,7 +1105,9 @@
         "fuji": "富士山",
         "wheel": "摩天輪",
         "onsen": "溫泉"
-      }
+      },
+      "tabHintItinerary": "點選分頁看當日消費",
+      "tabHintExpenses": "點選分頁回行程"
     },
     "empty": {
       "ledgerFilteredTitle": "找不到符合條件的消費記錄",
@@ -1089,7 +1121,8 @@
       "dayExpensesHint": "點選上方「＋」或掃描收據，記下這天的旅途點滴。",
       "chartsPreTripHint": "出發後記下第一筆花費，這裡就會呈現每日花費趨勢。",
       "chartsEmptyTitle": "還未有消費記錄",
-      "chartsEmptyHint": "記一筆或掃描收據後，這裡會出現圖表"
+      "chartsEmptyHint": "記一筆或掃描收據後，這裡會出現圖表",
+      "ledgerSearchEmptyTitle": "找不到符合「{{query}}」的消費記錄"
     },
     "sync": {
       "saveFailed": "未能同步到雲端，變更已保存在此裝置。",

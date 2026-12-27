@@ -261,7 +261,8 @@ describe('receipt line save reaches trips_data', () => {
       onCancel: () => {},
       onSave: () => {},
     })));
-    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    const editToggle = screen.getByTestId('receipt-items-toggle');
+    if (editToggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(editToggle);
     expect(screen.getByDisplayValue('焙茶')).toBeTruthy();
     expect(screen.getAllByTestId('receipt-item-price-input')[0].value).toBe('-5');
     expect(screen.getAllByTestId('receipt-item-actual-input')[0].value).toBe('200');
@@ -426,6 +427,7 @@ describe('saved receipt edit uses updateExpense', () => {
     fireEvent.change(screen.getByTestId('receipt-item-name'), { target: { value: '取消名' } });
     fireEvent.change(screen.getByTestId('receipt-item-price-input'), { target: { value: '-4' } });
     fireEvent.click(screen.getByTestId('form-cancel'));
+    fireEvent.click(screen.getByTestId('form-discard-confirm'));
     expect(screen.queryByTestId('expense-form')).toBeNull();
     expect(prepared).toHaveLength(0);
     expect(live.item.name).toBe('茶');

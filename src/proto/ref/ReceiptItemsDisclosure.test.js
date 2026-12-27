@@ -325,7 +325,8 @@ describe('receipt line disclosure', () => {
     opened.unmount();
 
     const again = renderForm({ initial });
-    fireEvent.click(screen.getByTestId('receipt-items-toggle'));
+    const againToggle = screen.getByTestId('receipt-items-toggle');
+    if (againToggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(againToggle);
     const row = rowByName('本體');
     expect(within(row).getByTestId('receipt-item-currency').textContent).toBe('EUR');
     expect(within(row).getByTestId('receipt-item-price-input').value).toBe('10');
@@ -476,7 +477,7 @@ describe('receipt line disclosure', () => {
     expect(within(englishActual).getByLabelText('Qty')).toBeTruthy();
     expect(englishActual.textContent).not.toMatch(/[\u3400-\u9fff]/);
     expect(screen.getByTestId('receipt-items-disclaimer').textContent).toBe(
-      'Line items may not add up to the receipt total.',
+      'Line items may not add up to the receipt total (tax, discount, or unlisted items).',
     );
     expect(screen.getByTestId('receipt-items-disclaimer').textContent).not.toMatch(/[\u3400-\u9fff]/);
     englishForm.unmount();

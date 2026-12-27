@@ -26,6 +26,7 @@ import { isJointPayer, JOINT_PAYER, settlementParticipants } from './refShares';
 import { ledgerTotalSummary } from './refLedgerTotal';
 import {
   filterExpenses,
+  formatFilterDateChip,
   formatNotebookDate,
   groupLedger,
   matchesPerson,
@@ -42,43 +43,6 @@ import {
   resolveTripRefRate,
 } from './refRepayment';
 import { activeFilterCount, defaultExpenseDate, resolveToday, tripDates } from './refRules';
-
-const MOBILE_LEDGER_TOOLS_QUERY = '(max-width: 1023px)';
-
-function matchMobileLedgerTools() {
-  try {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return Boolean(window.matchMedia(MOBILE_LEDGER_TOOLS_QUERY).matches);
-  } catch {
-    return false;
-  }
-}
-
-/** Phone width only. Missing matchMedia stays expanded so desktop and jsdom keep the rail controls. */
-function useMobileLedgerTools() {
-  const [isMobile, setIsMobile] = useState(() => matchMobileLedgerTools());
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    let mql;
-    try {
-      mql = window.matchMedia(MOBILE_LEDGER_TOOLS_QUERY);
-    } catch {
-      return undefined;
-    }
-    const sync = () => setIsMobile(Boolean(mql.matches));
-    sync();
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', sync);
-      return () => mql.removeEventListener('change', sync);
-    }
-    if (typeof mql.addListener === 'function') {
-      mql.addListener(sync);
-      return () => mql.removeListener(sync);
-    }
-    return undefined;
-  }, []);
-  return isMobile;
-}
 
 /** Honest minimal skeleton matching ticket sticker geometry when a loading lifecycle is active. */
 export function LedgerSkeleton() {
@@ -117,7 +81,6 @@ export default function Ledger({
   onSaveExpenseItems,
 }) {
   const { t, i18n: activeI18n } = useTranslation();
-  const isMobileTools = useMobileLedgerTools();
   const [query, setQuery] = useState('');
   const [person, setPerson] = useState(() => initialFilters?.person || '全部');
   const [category, setCategory] = useState(() => initialFilters?.category || '全部');
@@ -128,10 +91,6 @@ export default function Ledger({
   const [repaymentModal, setRepaymentModal] = useState(null);
   const filterBtnRef = useRef(null);
   const undatedLabelRef = useRef(null);
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsBtnRef = useRef(null);
-  const toolsSearchRef = useRef(null);
-  const toolsWereOpenRef = useRef(false);
 
   const people = trip.settings?.people || ['共同'];
   const nonSharedPeople = useMemo(
@@ -152,6 +111,7 @@ export default function Ledger({
   const displayPayer = (name) => (isJointPayer(name) ? t('notebook.ledger.jointPayer') : name);
   const displayCategory = (cat) => t(`categories.${cat}`, { defaultValue: cat });
   const fmtDate = (iso) => formatNotebookDate(iso, { t, lang: activeI18n.language });
+  const fmtDateChip = (iso) => formatFilterDateChip(iso, { t, lang: activeI18n.language });
 
   const allDates = useMemo(() => {
     const fromTrip = tripDates(trip);
@@ -170,7 +130,11 @@ export default function Ledger({
     ? countSource.filter((e) => matchesPerson(e, '共同', people)).length
     : 0;
   const shown = filterExpenses(trip.expenses, { person, category, date, query, payment, payer }, people);
-  const groups = groupLedger(shown);
+  const groups = groupLedger(shown, {
+    person,
+    people,
+    exchangeRates: exchangeRates || trip.exchangeRates || null,
+  });
   const filteredSettlements = useMemo(
     () => filterSettlements(settlements, { person, category, date, query, payment, payer }),
     [settlements, person, category, date, query, payment, payer],
@@ -191,9 +155,21 @@ export default function Ledger({
   );
   const hint = undatedHint(groups);
   const filterCount = activeFilterCount({ category, date, payment, payer });
-  const optionalToolCount =
-    (query.trim() ? 1 : 0) + (person !== '全部' ? 1 : 0) + filterCount;
   const hasAnyFilter = Boolean(query.trim()) || person !== '全部' || filterCount > 0;
+  const filterSummaryParts = [];
+  if (person !== '全部') filterSummaryParts.push(t('notebook.ledger.filterSummaryPerson', { name: displayPerson(person) }));
+  if (query.trim()) filterSummaryParts.push(t('notebook.ledger.filterSummaryQuery', { query: query.trim() }));
+  if (category !== '全部') filterSummaryParts.push(t('notebook.ledger.filterSummaryCategory', { name: displayCategory(category) }));
+  if (date !== '全部') {
+    filterSummaryParts.push(
+      date === 'undated' ? t('notebook.ledger.undated') : fmtDate(date),
+    );
+  }
+  if (payment !== '全部') {
+    filterSummaryParts.push(payment === 'cash' ? t('notebook.addForm.payCash') : t('notebook.addForm.payCard'));
+  }
+  if (payer !== '全部') filterSummaryParts.push(t('notebook.ledger.payerChip', { name: displayPayer(payer) }));
+  const filterSummary = filterSummaryParts.join(' · ');
   const summary = ledgerTotalSummary({
     shown,
     all: trip.expenses,
@@ -221,17 +197,6 @@ export default function Ledger({
     setPayer('全部');
   };
 
-  const clearCollapsedTools = () => {
-    clearAllFilters();
-    setTimeout(() => toolsBtnRef.current?.focus(), 0);
-  };
-
-  const onToolsToggle = () => {
-    const next = !toolsOpen;
-    if (!next) setTimeout(() => toolsBtnRef.current?.focus(), 0);
-    setToolsOpen(next);
-  };
-
   const closeSheet = () => {
     setSheetOpen(false);
     setTimeout(() => filterBtnRef.current?.focus(), 0);
@@ -248,34 +213,6 @@ export default function Ledger({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [sheetOpen]);
-
-  useEffect(() => {
-    const toolsVisible = isMobileTools && toolsOpen;
-    if (toolsVisible && !toolsWereOpenRef.current) {
-      toolsSearchRef.current?.focus();
-    }
-    toolsWereOpenRef.current = toolsVisible;
-  }, [isMobileTools, toolsOpen]);
-
-  useEffect(() => {
-    if (!isMobileTools || toolsOpen) return;
-    const panel = document.getElementById('ledger-optional-tools');
-    const active = document.activeElement;
-    if (!panel || !active || !panel.contains(active)) return;
-    toolsBtnRef.current?.focus();
-  }, [isMobileTools, toolsOpen]);
-
-  useEffect(() => {
-    if (!isMobileTools || !toolsOpen || sheetOpen || repaymentModal) return undefined;
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      setToolsOpen(false);
-      setTimeout(() => toolsBtnRef.current?.focus(), 0);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [isMobileTools, toolsOpen, sheetOpen, repaymentModal]);
 
   useEffect(() => {
     if (!repaymentModal || typeof document === 'undefined') return undefined;
@@ -320,14 +257,17 @@ export default function Ledger({
                 onClick={() =>
                   setRepaymentModal({
                     mode: 'add',
-                    initial: {
-                      from: '',
-                      to: '',
-                      amount: '',
-                      currency: accountingCurrency,
-                      date: defaultExpenseDate(trip, effectiveToday) || effectiveToday,
-                      note: '',
-                    },
+                    initial: (() => {
+                      const suggested = settlement.transfers?.[0];
+                      return {
+                        from: suggested?.from || '',
+                        to: suggested?.to || '',
+                        amount: suggested?.amount ? String(suggested.amount) : '',
+                        currency: accountingCurrency,
+                        date: defaultExpenseDate(trip, effectiveToday) || effectiveToday,
+                        note: '',
+                      };
+                    })(),
                   })
                 }
                 className="btn-secondary-shell jr-btn-paper inline-flex h-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-route/45 bg-paper px-2.5 py-1 font-hand text-xs font-semibold text-route transition-colors hover:bg-route-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
@@ -343,6 +283,7 @@ export default function Ledger({
             tripName={trip.name}
             tripCurrency={tripCurrency}
             accountingCurrency={accountingCurrency}
+            personFiltered={person !== '全部'}
           />
 
           {hint && (
@@ -398,60 +339,19 @@ export default function Ledger({
             </button>
           </div>
 
-          {/* Search input + 篩選 button + Payer segmented control (compressed outer shell) */}
+          {/* Search input + 篩選 button + person chips stay visible without an extra tap. */}
           <div className="filter-bar-quiet jr-taped-card min-w-0 space-y-1.5 bg-paper-shade/55 px-2.5 py-1.5">
-            {isMobileTools && (
-              <button
-                ref={toolsBtnRef}
-                type="button"
-                data-testid="ledger-tools-toggle"
-                aria-expanded={toolsOpen}
-                aria-controls="ledger-optional-tools"
-                onClick={onToolsToggle}
-                className="btn-secondary-shell inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 whitespace-nowrap rounded-sm border border-ink-soft/35 bg-paper/80 px-2.5 py-1.5 text-left font-hand text-sm font-bold text-ink transition-colors hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-              >
-                <span>{t('notebook.ledger.toolsToggle')}</span>
-                {optionalToolCount > 0 && (
-                  <span
-                    data-testid="ledger-tools-count"
-                    className="font-money inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-tape-navy px-1.5 text-xs font-bold leading-none text-paper"
-                  >
-                    {optionalToolCount}
-                  </span>
-                )}
-              </button>
-            )}
-            {isMobileTools && !toolsOpen && optionalToolCount > 0 && (
-              <div
-                data-testid="ledger-tools-status"
-                className="flex min-w-0 items-center justify-between gap-2"
-              >
-                <p className="min-w-0 truncate font-hand text-xs font-bold text-ink">
-                  {t('notebook.ledger.toolsApplied', { count: optionalToolCount })}
-                </p>
-                <button
-                  type="button"
-                  data-testid="ledger-tools-clear"
-                  onClick={clearCollapsedTools}
-                  className="btn-secondary-shell inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-ink-soft/35 bg-paper px-2.5 py-1.5 font-hand text-xs font-bold text-ink hover:bg-paper-shade focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route"
-                >
-                  {t('notebook.ledger.clearTools')}
-                </button>
-              </div>
-            )}
             <div
               id="ledger-optional-tools"
               data-testid="ledger-optional-tools"
               role="region"
               aria-label={t('notebook.ledger.toolsToggle')}
-              hidden={isMobileTools && !toolsOpen}
               className="min-w-0 space-y-2"
             >
             <div className="flex min-w-0 items-center gap-2">
               <div className="relative flex min-h-11 min-w-0 flex-1 items-center rounded-sm border border-ink-soft/35 bg-paper/80 pl-2.5 pr-1 text-ink-muted focus-within:ring-2 focus-within:ring-route">
                 <SearchIcon className="h-4 w-4 shrink-0 text-ink-muted" />
                 <input
-                  ref={toolsSearchRef}
                   aria-label={t('notebook.ledger.searchAria')}
                   data-testid="ledger-search"
                   value={query}
@@ -491,12 +391,18 @@ export default function Ledger({
                   <span
                     data-testid="ledger-filter-badge"
                     className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-paper px-1.5 font-display text-xs font-bold leading-none tabular-nums text-route"
+                    aria-label={t('notebook.ledger.filterBadgeAria', { count: filterCount })}
                   >
                     {filterCount}
                   </span>
                 )}
               </button>
             </div>
+            {hasAnyFilter && filterSummary && (
+              <p data-testid="ledger-filter-summary" className="min-w-0 break-words font-hand text-xs text-ink-muted">
+                {t('notebook.ledger.filterSummary', { detail: filterSummary })}
+              </p>
+            )}
 
             <div className="min-w-0 space-y-1.5">
               {payer !== '全部' && (
@@ -534,6 +440,9 @@ export default function Ledger({
                   </Chip>
                 ))}
               </ChipRow>
+              <p data-testid="ledger-person-count-hint" className="font-hand text-xs text-ink-muted">
+                {t('notebook.ledger.personCountHint')}
+              </p>
             </div>
             </div>
           </div>
@@ -646,6 +555,7 @@ export default function Ledger({
                     onDelete={onDelete}
                     people={people}
                     itemPersonFilter={person}
+                    exchangeRates={exchangeRates || trip.exchangeRates || null}
                     onAssignExpense={onAssignExpense}
                     onSaveExpenseItems={onSaveExpenseItems}
                   />
@@ -663,7 +573,9 @@ export default function Ledger({
                   <DoodleSticker name="sushi" secondary="camera" blob="coral" size="xl" />
                   <div>
                     <p className="mt-1 font-hand text-base text-ink">
-                      {t('notebook.empty.ledgerFilteredTitle')}
+                      {query.trim()
+                        ? t('notebook.empty.ledgerSearchEmptyTitle', { query: query.trim() })
+                        : t('notebook.empty.ledgerFilteredTitle')}
                     </p>
                     <p className="mt-0.5 text-meta text-ink-muted">
                       {t('notebook.empty.ledgerFilteredHint')}
@@ -800,11 +712,13 @@ export default function Ledger({
                   className="flex flex-wrap gap-2"
                   role="group"
                   aria-label={t('notebook.ledger.categoryLabel')}
+                  data-testid="filter-category-chips"
                 >
                   {['全部', ...REF_CATEGORIES].map((cat) => (
                     <Chip
                       key={cat}
                       testid={`filter-cat-${cat}`}
+                      fit="wrap"
                       active={category === cat}
                       onClick={() => setCategory(cat)}
                     >
@@ -876,12 +790,14 @@ export default function Ledger({
                   {t('notebook.ledger.dateLabel')}
                 </p>
                 <div
-                  className="flex flex-wrap gap-2"
+                  className="grid w-full max-w-full min-w-0 grid-cols-3 gap-2 box-border"
                   role="group"
                   aria-label={t('notebook.ledger.dateLabel')}
+                  data-testid="filter-date-chips"
                 >
                   <Chip
                     testid="filter-date-全部"
+                    fit="content"
                     active={date === '全部'}
                     onClick={() => setDate('全部')}
                   >
@@ -889,21 +805,28 @@ export default function Ledger({
                   </Chip>
                   <Chip
                     testid="filter-date-undated"
+                    fit="content"
                     active={date === 'undated'}
                     onClick={() => setDate('undated')}
                   >
                     {t('notebook.ledger.undated')}
                   </Chip>
-                  {allDates.map((d) => (
-                    <Chip
-                      key={d}
-                      testid={`filter-date-${d}`}
-                      active={date === d}
-                      onClick={() => setDate(d)}
-                    >
-                      {fmtDate(d)}
-                    </Chip>
-                  ))}
+                  {allDates.map((d) => {
+                    const fullDate = fmtDate(d);
+                    return (
+                      <Chip
+                        key={d}
+                        testid={`filter-date-${d}`}
+                        fit="content"
+                        active={date === d}
+                        title={fullDate}
+                        ariaLabel={fullDate}
+                        onClick={() => setDate(d)}
+                      >
+                        {fmtDateChip(d)}
+                      </Chip>
+                    );
+                  })}
                 </div>
               </div>
 

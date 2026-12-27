@@ -101,7 +101,7 @@ describe('DataService.resetAccountTrialData', () => {
     expect(DataService.loadSettings().uiLanguage).toBe('en');
     expect(DataService.deleteTrip(trip.id)).toBe(false);
     expect(DataService.loadTripsData().trips[0].name).toBe('新旅程');
-    expect(PRESET_TRIPS_DATA.trips[0].settings.people).toContain('人物A');
+    expect(PRESET_TRIPS_DATA.trips[0].settings.people).toEqual(['共同', '我', '旅伴']);
   });
 
   it('keeps an explicitly saved empty trip list instead of writing preset demo trips', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n.js';
 import { deriveTodayTodos } from '../../journal/todayTodos.js';
@@ -231,109 +231,85 @@ describe('mobile Home hierarchy', () => {
 });
 
 describe('mobile Ledger search and filters', () => {
-  it('starts collapsed, keeps values and the list pipeline, and clears while closed', async () => {
+  it('keeps search and person chips visible on a phone-width ledger', () => {
     installMatchMedia(true);
     renderLedger();
 
-    const toggle = screen.getByTestId('ledger-tools-toggle');
-    expect(toggle.tagName).toBe('BUTTON');
-    expect(toggle.getAttribute('type')).toBe('button');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-controls')).toBe('ledger-optional-tools');
-    expect(screen.queryByRole('textbox', { name: '搜尋' })).toBeNull();
-    const panel = screen.getByTestId('ledger-optional-tools', { hidden: true });
-    expect(panel.hasAttribute('hidden')).toBe(true);
-    expect(screen.getByTestId('ledger-search', { hidden: true }).closest('[hidden]')).toBe(panel);
+    expect(screen.queryByTestId('ledger-tools-toggle')).toBeNull();
+    expect(screen.getByRole('textbox', { name: '搜尋' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /全部/ })).toBeTruthy();
+    expect(screen.getByTestId('ledger-person-count-hint').textContent).toContain('人物計數可重複');
     expect(screen.getByTestId('ledger-group-2026-10-01')).toBeTruthy();
-    expect(screen.getByTestId('ledger-group-2026-10-02')).toBeTruthy();
     expect(screen.getByTestId('ledger-scan')).toBeTruthy();
     expect(screen.getByTestId('ledger-add')).toBeTruthy();
 
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(panel.hasAttribute('hidden')).toBe(false);
-    const search = screen.getByRole('textbox', { name: '搜尋' });
-    expect(document.activeElement).toBe(search);
-
-    fireEvent.change(search, { target: { value: '電車' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '搜尋' }), { target: { value: '電車' } });
     fireEvent.click(screen.getByTestId('ledger-filter-btn'));
     expect(screen.getByTestId('ledger-filter-sheet')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('ledger-filter-sheet')).toBeNull();
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('電車');
-
-    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
-    fireEvent.click(screen.getByTestId('filter-cat-交通'));
-    fireEvent.click(screen.getByTestId('filter-sheet-done'));
-    expect(screen.getByTestId('ledger-tools-count').textContent).toBe('2');
-    expect(screen.queryByTestId('ledger-tools-status')).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('textbox', { name: '搜尋' })).toBeNull();
-    expect(screen.getByTestId('ledger-search', { hidden: true }).value).toBe('電車');
     expect(screen.queryByTestId('ledger-group-2026-10-01')).toBeNull();
     expect(screen.getByTestId('ledger-group-2026-10-02').textContent).toContain('電車');
-    expect(screen.getByTestId('ledger-tools-status').textContent).toContain('已篩選 2 項');
-    expect(screen.getByTestId('ledger-tools-count').textContent).toBe('2');
-    await waitFor(() => {
-      expect(document.activeElement).toBe(toggle);
-    });
-
-    fireEvent.click(toggle);
-    expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('電車');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByTestId('ledger-search', { hidden: true }).value).toBe('電車');
-    await waitFor(() => {
-      expect(document.activeElement).toBe(toggle);
-    });
-
-    fireEvent.click(screen.getByTestId('ledger-tools-clear'));
-    expect(screen.queryByTestId('ledger-tools-status')).toBeNull();
-    expect(screen.queryByTestId('ledger-tools-count')).toBeNull();
-    expect(screen.getByTestId('ledger-search', { hidden: true }).value).toBe('');
-    expect(screen.getByTestId('ledger-group-2026-10-01').textContent).toContain('拉麵店');
-    expect(screen.getByTestId('ledger-group-2026-10-02').textContent).toContain('電車');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByTestId('ledger-filter-summary').textContent).toContain('電車');
   });
 
-  it('shows the filtered empty state while tools stay collapsed, then restores the list', () => {
+  it('shows a search empty state that does not claim a person has zero spending', () => {
     installMatchMedia(true);
     renderLedger();
-    fireEvent.click(screen.getByTestId('ledger-tools-toggle'));
     fireEvent.change(screen.getByRole('textbox', { name: '搜尋' }), {
       target: { value: '沒有這店' },
     });
-    fireEvent.click(screen.getByTestId('ledger-tools-toggle'));
 
-    expect(screen.queryByRole('textbox', { name: '搜尋' })).toBeNull();
-    expect(screen.getByTestId('ledger-empty-state').textContent).toContain('找不到符合條件的消費記錄');
+    expect(screen.getByTestId('ledger-empty-state').textContent).toContain('找不到符合「沒有這店」的消費記錄');
     expect(screen.getByTestId('ledger-clear-empty')).toBeTruthy();
-    expect(screen.getByTestId('ledger-tools-status').textContent).toContain('已篩選 1 項');
 
-    fireEvent.click(screen.getByTestId('ledger-tools-clear'));
+    fireEvent.click(screen.getByTestId('ledger-clear-empty'));
     expect(screen.queryByTestId('ledger-empty-state')).toBeNull();
     expect(screen.getByTestId('ledger-group-2026-10-01')).toBeTruthy();
-    expect(screen.getByTestId('ledger-search', { hidden: true }).value).toBe('');
+    expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('');
   });
 
-  it('shows an active payer that arrived closed, and clear resets the total', () => {
+  it('wraps short date chips in the filter sheet so weekday labels are not clipped', () => {
+    installMatchMedia(true);
+    renderLedger();
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    const row = screen.getByTestId('filter-date-chips');
+    expect(row.className).toContain('grid-cols-3');
+    expect(row.className).not.toContain('overflow-x-auto');
+    const chip = screen.getByTestId('filter-date-2026-10-01');
+    expect(chip.textContent).toBe('10月1日');
+    expect(chip.getAttribute('title')).toBe('10月1日 週四');
+    expect(chip.getAttribute('aria-label')).toBe('10月1日 週四');
+    expect(chip.className).not.toContain('truncate');
+  });
+
+  it('wraps category chips in the filter sheet so icon and label are not clipped', () => {
+    installMatchMedia(true);
+    renderLedger();
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    const row = screen.getByTestId('filter-category-chips');
+    expect(row.className).toContain('flex-wrap');
+    expect(row.className).not.toContain('overflow-x-auto');
+    for (const cat of ['全部', '飲食', '交通', '購物', '住宿', '娛樂', '其他']) {
+      const chip = screen.getByTestId(`filter-cat-${cat}`);
+      expect(chip.className).not.toContain('truncate');
+      expect(chip.className).not.toContain('flex-1');
+      expect(chip.className).toContain('w-auto');
+      expect(chip.textContent).toContain(cat);
+    }
+    const personChip = screen.getByRole('group', { name: '篩選人物' }).querySelector('button');
+    expect(personChip.className).toContain('flex-1');
+    expect(personChip.className).toContain('truncate');
+  });
+
+  it('shows an active payer filter summary and keeps the filtered total', () => {
     installMatchMedia(true);
     renderLedger({ initialFilters: { payer: 'A' } });
-    expect(screen.getByTestId('ledger-tools-toggle').getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('textbox', { name: '搜尋' })).toBeNull();
-    expect(screen.getByTestId('ledger-tools-count').textContent).toBe('1');
-    expect(screen.getByTestId('ledger-tools-status').textContent).toContain('已篩選 1 項');
+    expect(screen.getByRole('textbox', { name: '搜尋' })).toBeTruthy();
+    expect(screen.getByTestId('ledger-filter-summary').textContent).toContain('付款人：A');
     expect(screen.getByTestId('ledger-total-amount').textContent).toBe('HKD $300');
     expect(screen.queryByText('電車')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('ledger-tools-clear'));
-    expect(screen.getByTestId('ledger-total-amount').textContent).toBe('HKD $400');
-    expect(screen.getByText('電車')).toBeTruthy();
-    expect(screen.getByText('拉麵店')).toBeTruthy();
-    expect(screen.queryByTestId('ledger-tools-status')).toBeNull();
   });
 
   it('keeps desktop search visible inside the sticky rail and does not render the toggle', () => {
@@ -357,120 +333,5 @@ describe('mobile Ledger search and filters', () => {
     expect(listCol.className).toContain('lg:row-start-1');
     expect(rail.querySelector('[data-testid="ledger-search"]')).toBeTruthy();
     expect(rail.querySelector('[data-testid="ledger-filter-btn"]')).toBeTruthy();
-  });
-
-  it('returns focus to the disclosure toggle when the collapsed clear button goes away', async () => {
-    installMatchMedia(true);
-    renderLedger();
-    fireEvent.click(screen.getByTestId('ledger-tools-toggle'));
-    fireEvent.change(screen.getByRole('textbox', { name: '搜尋' }), {
-      target: { value: '電車' },
-    });
-    fireEvent.click(screen.getByTestId('ledger-tools-toggle'));
-
-    const clear = screen.getByTestId('ledger-tools-clear');
-    clear.focus();
-    expect(document.activeElement).toBe(clear);
-    expect(screen.getByTestId('ledger-tools-count').textContent).toBe('1');
-    expect(screen.queryByTestId('ledger-group-2026-10-01')).toBeNull();
-
-    fireEvent.click(clear);
-
-    const toggle = screen.getByTestId('ledger-tools-toggle');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByTestId('ledger-tools-status')).toBeNull();
-    expect(screen.queryByTestId('ledger-tools-count')).toBeNull();
-    expect(screen.queryByTestId('ledger-tools-clear')).toBeNull();
-    expect(screen.getByTestId('ledger-search', { hidden: true }).value).toBe('');
-    expect(screen.getByTestId('ledger-group-2026-10-01').textContent).toContain('拉麵店');
-    expect(screen.getByTestId('ledger-group-2026-10-02').textContent).toContain('電車');
-    await waitFor(() => {
-      expect(document.activeElement).toBe(toggle);
-    });
-    const panel = screen.getByTestId('ledger-optional-tools', { hidden: true });
-    expect(panel.hasAttribute('hidden')).toBe(true);
-    expect(panel.contains(document.activeElement)).toBe(false);
-  });
-
-  it('follows the matchMedia change listener across mobile and desktop without resetting filters', async () => {
-    const media = installMatchMediaController(true);
-    renderLedger();
-
-    const toggle = screen.getByTestId('ledger-tools-toggle');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(toggle);
-    fireEvent.change(screen.getByRole('textbox', { name: '搜尋' }), {
-      target: { value: '電車' },
-    });
-    fireEvent.click(screen.getByTestId('ledger-tools-toggle'));
-    expect(screen.getByTestId('ledger-tools-status').textContent).toContain('已篩選 1 項');
-    expect(screen.queryByTestId('ledger-group-2026-10-01')).toBeNull();
-    await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByTestId('ledger-tools-toggle'));
-    });
-
-    media.setMobile(false);
-    expect(screen.getByTestId('ledger-tools-toggle').getAttribute('aria-expanded')).toBe('false');
-
-    await act(async () => {
-      media.emitChange();
-    });
-
-    expect(screen.queryByTestId('ledger-tools-toggle')).toBeNull();
-    expect(screen.queryByTestId('ledger-tools-status')).toBeNull();
-    const search = screen.getByRole('textbox', { name: '搜尋' });
-    expect(search.value).toBe('電車');
-    const panel = screen.getByTestId('ledger-optional-tools');
-    expect(panel.hasAttribute('hidden')).toBe(false);
-    expect(screen.queryByTestId('ledger-group-2026-10-01')).toBeNull();
-    expect(screen.getByTestId('ledger-group-2026-10-02').textContent).toContain('電車');
-    const rail = screen.getByTestId('ledger').querySelector('aside');
-    expect(rail.className).toContain('lg:sticky');
-    expect(rail.className).toContain('lg:top-20');
-    expect(rail.className).toContain('lg:col-start-1');
-    const listCol = screen.getByTestId('ledger-group-2026-10-02').parentElement;
-    expect(listCol.className).toContain('lg:col-start-6');
-
-    search.focus();
-    expect(document.activeElement).toBe(search);
-
-    media.setMobile(true);
-    await act(async () => {
-      media.emitChange();
-    });
-
-    const collapsedToggle = screen.getByTestId('ledger-tools-toggle');
-    expect(collapsedToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(collapsedToggle);
-    expect(screen.getByTestId('ledger-search', { hidden: true }).value).toBe('電車');
-    expect(screen.getByTestId('ledger-tools-count').textContent).toBe('1');
-    expect(screen.getByTestId('ledger-tools-status').textContent).toContain('已篩選 1 項');
-    expect(screen.queryByRole('textbox', { name: '搜尋' })).toBeNull();
-    const hiddenPanel = screen.getByTestId('ledger-optional-tools', { hidden: true });
-    expect(hiddenPanel.hasAttribute('hidden')).toBe(true);
-    expect(hiddenPanel.contains(document.activeElement)).toBe(false);
-    expect(screen.queryByTestId('ledger-group-2026-10-01')).toBeNull();
-
-    fireEvent.click(collapsedToggle);
-    expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('電車');
-    expect(screen.getByTestId('ledger-tools-toggle').getAttribute('aria-expanded')).toBe('true');
-
-    media.setMobile(false);
-    await act(async () => {
-      media.emitChange();
-    });
-    expect(screen.queryByTestId('ledger-tools-toggle')).toBeNull();
-    expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('電車');
-    expect(screen.getByTestId('ledger-optional-tools').hasAttribute('hidden')).toBe(false);
-
-    media.setMobile(true);
-    await act(async () => {
-      media.emitChange();
-    });
-    expect(screen.getByTestId('ledger-tools-toggle').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('電車');
-    expect(screen.getByTestId('ledger-optional-tools').hasAttribute('hidden')).toBe(false);
-    expect(screen.queryByTestId('ledger-group-2026-10-01')).toBeNull();
-    expect(screen.getByTestId('ledger-group-2026-10-02').textContent).toContain('電車');
   });
 });

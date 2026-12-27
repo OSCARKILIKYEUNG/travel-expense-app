@@ -3,6 +3,12 @@ import i18n from '../i18n.js';
 import { formatPageDateLine, pageDateIso } from './pageMeta.js';
 
 describe('pageMeta — pageDateIso & formatPageDateLine (A7d)', () => {
+  it('counts 2026-12-27 as day 11 of a trip that started on 2026-12-17', async () => {
+    const trip = { startDate: '2026-12-17', endDate: '2027-01-01' };
+    await i18n.changeLanguage('zh-TW');
+    expect(formatPageDateLine(i18n.t.bind(i18n), '2026-12-27', trip, 'zh-TW')).toContain('第11天');
+  });
+
   it('returns the viewed day ISO only when screen === "day" and day is a valid YYYY-MM-DD', () => {
     const today = '2026-10-22';
 

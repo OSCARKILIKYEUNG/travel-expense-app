@@ -572,7 +572,13 @@ function SettlementPendingRows({ rows, t, fmt, displayPerson, onPaid, onExclude 
         const payerHint = isExpense
           ? t('notebook.settle.expenseShareMetaNoDate', { payer: payerLabel })
           : '';
-        const meta = [dateLabel, direction, payerHint].filter(Boolean).join(' · ');
+        const shareHint = isExpense
+          ? t('notebook.settle.shareOfBill', {
+              share: fmt(row.amountHKD),
+              bill: fmt(row.expense?.hkdAmount ?? row.billHKD ?? row.amountHKD),
+            })
+          : '';
+        const meta = [dateLabel, direction, payerHint, shareHint].filter(Boolean).join(' · ');
         return (
           <div
             key={row.key || row.rowId}
@@ -642,9 +648,14 @@ function SettlementHandled({ rows, open, onToggle, t, fmt, onRestore }) {
                   key={row.key}
                   className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-sm border border-ink-soft/30 bg-paper/80 px-3 py-2"
                 >
-                  <p className="min-w-0 flex-1 break-words text-sm text-ink">
-                    {name}
-                    <span className="ml-1.5 text-xs text-ink-muted">{t('notebook.settle.excludedTag')}</span>
+                  <p className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 break-words text-sm text-ink">
+                    <span>{name}</span>
+                    <span
+                      data-testid={`settle-excluded-badge-${row.expenseId || row.key}`}
+                      className="inline-flex shrink-0 rounded-sm border border-ink-soft/40 bg-paper px-1.5 py-0.5 font-hand text-xs text-ink-muted"
+                    >
+                      {t('notebook.settle.excludedTag')}
+                    </span>
                   </p>
                   {row.expenseId ? (
                     <button
@@ -702,6 +713,9 @@ function SettlementCard({
   const transfers = settlement.transfers || [];
   const pending = board?.pending || [];
   const handled = board?.handled || [];
+  const excludedCount = handled.filter((row) => row.kind === 'excluded').length;
+  const repaidCount = handled.filter((row) => row.kind === 'settled' || row.kind === 'covered').length;
+  const allExcludedOnly = transfers.length === 0 && pending.length === 0 && excludedCount > 0 && repaidCount === 0;
   return (
     <section
       data-testid="settle-card"
@@ -717,7 +731,9 @@ function SettlementCard({
           <div className="min-w-0 flex-1 space-y-1">
             {transfers.length === 0 ? (
               <p data-testid="settle-all-clear" className="break-words font-hand text-sm font-bold text-route">
-                {t('notebook.settle.allClear')}
+                {allExcludedOnly
+                  ? t('notebook.settle.allExcluded', { count: excludedCount })
+                  : t('notebook.settle.allClear')}
               </p>
             ) : (
               transfers.map((tr) => (
@@ -745,6 +761,16 @@ function SettlementCard({
             </button>
           ) : null}
         </div>
+        {excludedCount > 0 && (
+          <p data-testid="settle-excluded-note" className="mt-1 break-words text-xs text-ink-muted">
+            {t('notebook.settle.excludedCountNote', { count: excludedCount })}
+          </p>
+        )}
+        {pending.length > 0 && (
+          <p data-testid="settle-share-note" className="mt-1 break-words text-xs text-ink-muted">
+            {t('notebook.settle.pendingShareNote')}
+          </p>
+        )}
       </div>
 
       <SettlementPendingRows
@@ -952,7 +978,7 @@ export default function ChartsView({
           </WashiLabel>
           <span className="font-display text-xs font-medium tabular-nums text-ink-muted">
             {t('notebook.charts.itemsCount', { count: expenses.length })} ·{' '}
-            {t('notebook.charts.daysCount', { count: dayCount })}
+            {t('notebook.charts.daysWithSpend', { count: dayCount })}
           </span>
         </div>
 
@@ -1340,6 +1366,17 @@ export default function ChartsView({
         )}
       </div>
 
+      {daily.rows.length > 0 && (
+        <div data-testid="charts-daily-legend" className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+          {REF_CATEGORIES.map((cat) => (
+            <span key={cat} className="inline-flex items-center gap-1 font-hand text-xs text-ink-muted">
+              <span className={`inline-block h-2.5 w-2.5 rounded-sm ${CATEGORY_BAR_WASH[cat] || CATEGORY_BAR_WASH.其他}`} />
+              {displayCategory(cat)}
+            </span>
+          ))}
+        </div>
+      )}
+
       {daily.rows.length === 0 ? (
         <div
           data-testid="charts-daily-empty"
@@ -1499,8 +1536,8 @@ export default function ChartsView({
                 : pIdx === 1
                   ? 'bg-mustard/75'
                   : 'bg-sage/75';
-          const isZero = !(row.total > 0);
-          const barPct = !isZero ? Math.min(100, Math.max(4, row.pct)) : 0;
+          const isZero = row.total === 0;
+          const barPct = row.total > 0 ? Math.min(100, Math.max(4, Math.abs(row.pct))) : 0;
           return (
             <button
               key={row.person}

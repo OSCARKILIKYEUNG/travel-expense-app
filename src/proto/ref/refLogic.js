@@ -4,7 +4,8 @@
  * the same helpers src/components/expense/ExpenseList.jsx uses.
  */
 import { sortExpenses, expenseDateKey, expenseDateLabel } from '../../utils/date';
-import { expenseAllocation, resolvePayer } from './refShares';
+import { ledgerExpenseShare } from './refLedgerTotal';
+import { expenseAllocation, isJointPayer, resolvePayer } from './refShares';
 
 const WEEK = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -35,6 +36,17 @@ export function formatNotebookDate(iso, { t, lang } = {}) {
   const wKey = WEEKDAY_KEYS[wIdx];
   const weekday = typeof t === 'function' ? t(`notebook.home.weekdays.${wKey}`) : WEEK[wIdx];
   return `${MONTH_EN[m - 1]} ${d} ${weekday}`;
+}
+
+/** Short chip label without weekday so filter dates wrap fully on a 390px sheet. */
+export function formatFilterDateChip(iso, { t, lang } = {}) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return typeof t === 'function' ? t('notebook.ledger.undated') : '無日期';
+  }
+  const isEn = typeof lang === 'string' && lang.toLowerCase().startsWith('en');
+  const [, m, d] = iso.split('-').map(Number);
+  if (!isEn) return `${m}月${d}日`;
+  return `${MONTH_EN[m - 1]} ${d}`;
 }
 
 /** Build the hash string for opening the add/edit expense flow from { date, scan, id, dateSource }. */
@@ -146,13 +158,39 @@ export function filterExpenses(
     // and does not match a person name. Blank / '共同' / unknown still fall back
     // to participants[0], so those rows stay in that person's payer filter.
     if (payer && payer !== '全部' && resolvePayer(e, people) !== payer) return false;
-    if (q && !`${e.store} ${e.place} ${e.category}`.toLowerCase().includes(q)) return false;
+    if (q && !expenseSearchHaystack(e).includes(q)) return false;
     return true;
   });
 }
 
-/** Ledger groups: dated groups first (newest date first, items in sortExpenses order), then 無日期 last (items newest-recorded first), each with an HKD subtotal. */
-export function groupLedger(list) {
+/** Store, place, category, payer, bill assignee, and item assignees. Blank assignee is 共同. Joint payer also matches 共付. */
+export function expenseSearchHaystack(expense) {
+  const e = expense && typeof expense === 'object' ? expense : {};
+  const bill = String(e.assignedTo ?? '').trim() || '共同';
+  const items = Array.isArray(e.items) ? e.items : [];
+  const itemBits = items.map((item) => {
+    if (!item || typeof item !== 'object') return '';
+    const raw = String(item.assignedTo ?? '').trim();
+    return `${item.name || ''} ${raw || bill}`;
+  });
+  const payer = String(e.payer ?? '').trim();
+  const joint = isJointPayer(payer) ? '共付' : '';
+  return `${e.store || ''} ${e.place || ''} ${e.category || ''} ${bill} ${itemBits.join(' ')} ${payer} ${joint}`.toLowerCase();
+}
+
+function ledgerGroupTotal(items, { person = '全部', people = [], exchangeRates = null } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  if (person && person !== '全部') {
+    return list.reduce(
+      (sum, expense) => sum + ledgerExpenseShare(expense, { person, people, exchangeRates }).hkd,
+      0,
+    );
+  }
+  return list.reduce((sum, expense) => sum + Number(expense?.hkdAmount || 0), 0);
+}
+
+/** Ledger groups: dated groups first (newest date first, items in sortExpenses order), then 無日期 last (items newest-recorded first), each with an HKD subtotal. When `person` is not 全部, the subtotal is that person's allocated share. */
+export function groupLedger(list, opts = {}) {
   const undated = sortExpenses(list.filter((e) => !e.date));
   const dated = sortExpenses(list.filter((e) => e.date));
   const groups = [];
@@ -166,7 +204,7 @@ export function groupLedger(list) {
     g.items.push(e);
   }
   if (undated.length) groups.push({ key: 'undated', label: '無日期', iso: null, items: undated });
-  return groups.map((g) => ({ ...g, total: g.items.reduce((s, e) => s + Number(e.hkdAmount || 0), 0) }));
+  return groups.map((g) => ({ ...g, total: ledgerGroupTotal(g.items, opts) }));
 }
 
 export function undatedHint(groups) {
