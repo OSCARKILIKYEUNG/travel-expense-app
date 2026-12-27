@@ -38,6 +38,17 @@ export function formatNotebookDate(iso, { t, lang } = {}) {
   return `${MONTH_EN[m - 1]} ${d} ${weekday}`;
 }
 
+/** Short chip label without weekday so filter dates wrap fully on a 390px sheet. */
+export function formatFilterDateChip(iso, { t, lang } = {}) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return typeof t === 'function' ? t('notebook.ledger.undated') : '無日期';
+  }
+  const isEn = typeof lang === 'string' && lang.toLowerCase().startsWith('en');
+  const [, m, d] = iso.split('-').map(Number);
+  if (!isEn) return `${m}月${d}日`;
+  return `${MONTH_EN[m - 1]} ${d}`;
+}
+
 /** Build the hash string for opening the add/edit expense flow from { date, scan, id, dateSource }. */
 export function buildAddHash({ date, scan, id, dateSource } = {}) {
   const parts = ['add'];

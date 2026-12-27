@@ -26,6 +26,7 @@ import { isJointPayer, JOINT_PAYER, settlementParticipants } from './refShares';
 import { ledgerTotalSummary } from './refLedgerTotal';
 import {
   filterExpenses,
+  formatFilterDateChip,
   formatNotebookDate,
   groupLedger,
   matchesPerson,
@@ -110,6 +111,7 @@ export default function Ledger({
   const displayPayer = (name) => (isJointPayer(name) ? t('notebook.ledger.jointPayer') : name);
   const displayCategory = (cat) => t(`categories.${cat}`, { defaultValue: cat });
   const fmtDate = (iso) => formatNotebookDate(iso, { t, lang: activeI18n.language });
+  const fmtDateChip = (iso) => formatFilterDateChip(iso, { t, lang: activeI18n.language });
 
   const allDates = useMemo(() => {
     const fromTrip = tripDates(trip);
@@ -687,7 +689,7 @@ export default function Ledger({
               if (e.target === e.currentTarget) closeSheet();
             }}
           >
-            <div className="max-h-[85vh] w-full max-w-lg min-w-0 space-y-4 overflow-y-auto overflow-x-auto rounded-t-card border border-ink-soft/60 bg-paper p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-xl sm:rounded-sm">
+            <div className="max-h-[85vh] w-full max-w-lg min-w-0 space-y-4 overflow-y-auto overflow-x-hidden rounded-t-card border border-ink-soft/60 bg-paper p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-xl sm:rounded-sm">
               <div className="flex min-w-0 items-center justify-between gap-2 border-b border-dashed border-ink-soft/35 pb-2.5">
                 <h2 className="min-w-0 truncate whitespace-nowrap font-hand text-lg font-bold text-ink">
                   {t('notebook.ledger.filterSheetTitle')}
@@ -786,13 +788,14 @@ export default function Ledger({
                   {t('notebook.ledger.dateLabel')}
                 </p>
                 <div
-                  className="flex max-w-full min-w-0 flex-wrap gap-2 overflow-x-auto"
+                  className="flex w-full max-w-full min-w-0 flex-wrap gap-2"
                   role="group"
                   aria-label={t('notebook.ledger.dateLabel')}
                   data-testid="filter-date-chips"
                 >
                   <Chip
                     testid="filter-date-全部"
+                    fit="content"
                     active={date === '全部'}
                     onClick={() => setDate('全部')}
                   >
@@ -800,21 +803,28 @@ export default function Ledger({
                   </Chip>
                   <Chip
                     testid="filter-date-undated"
+                    fit="content"
                     active={date === 'undated'}
                     onClick={() => setDate('undated')}
                   >
                     {t('notebook.ledger.undated')}
                   </Chip>
-                  {allDates.map((d) => (
-                    <Chip
-                      key={d}
-                      testid={`filter-date-${d}`}
-                      active={date === d}
-                      onClick={() => setDate(d)}
-                    >
-                      {fmtDate(d)}
-                    </Chip>
-                  ))}
+                  {allDates.map((d) => {
+                    const fullDate = fmtDate(d);
+                    return (
+                      <Chip
+                        key={d}
+                        testid={`filter-date-${d}`}
+                        fit="content"
+                        active={date === d}
+                        title={fullDate}
+                        ariaLabel={fullDate}
+                        onClick={() => setDate(d)}
+                      >
+                        {fmtDateChip(d)}
+                      </Chip>
+                    );
+                  })}
                 </div>
               </div>
 

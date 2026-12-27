@@ -139,6 +139,7 @@ describe('receipt tax display', () => {
     expect(within(screen.getByTestId('paid-formula-scan')).getByTestId('paid-formula-equation').textContent).toBe(
       '實付金額 = 商品小計 + 另加消費稅 + 退稅優惠 + 折扣',
     );
+    expect(screen.queryByTestId('paid-formula-included-note')).toBeNull();
   });
 
   it('shows the paid formula on a saved edit, with included tax outside the sum', () => {
@@ -164,6 +165,40 @@ describe('receipt tax display', () => {
 
     expect(screen.getByLabelText('商品小計（含稅）').value).toBe('1015');
     expect(screen.queryByText('商品小計（未稅）')).toBeNull();
+    expect(screen.queryByLabelText('另加消費稅')).toBeNull();
+  });
+
+  it('hides included-tax wording in exclusive and exempt modes', () => {
+    renderForm({
+      initial: {
+        ...lawson(),
+        id: 'tax-mode-labels',
+        hkdAmount: 51,
+        category: '飲食',
+        assignedTo: '共同',
+      },
+    });
+    expect(screen.getByTestId('tax-mode-included').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('商品小計（含稅）')).toBeTruthy();
+    expect(screen.getByText('內含消費稅金額')).toBeTruthy();
+    expect(screen.queryByLabelText('另加消費稅')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('tax-mode-exclusive'));
+    expect(screen.getByTestId('tax-mode-exclusive').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
+    expect(screen.queryByText('商品小計（含稅）')).toBeNull();
+    expect(screen.queryByText('內含消費稅金額')).toBeNull();
+    expect(screen.getByLabelText('另加消費稅')).toBeTruthy();
+    expect(screen.getByTestId('paid-formula-equation').textContent).toContain('另加消費稅');
+    expect(screen.queryByTestId('paid-formula-included-note')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('tax-mode-exempt'));
+    expect(screen.getByTestId('tax-mode-exempt').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('商品小計', { exact: true })).toBeTruthy();
+    expect(screen.queryByText('商品小計（含稅）')).toBeNull();
+    expect(screen.queryByText('內含消費稅金額')).toBeNull();
+    expect(screen.queryByLabelText('另加消費稅')).toBeNull();
+    expect(screen.queryByTestId('paid-formula-included-note')).toBeNull();
   });
 
   it('keeps the LAWSON paid total at 1015 when the formula is showing and fields are edited', () => {
@@ -402,7 +437,7 @@ describe('receipt tax display', () => {
     expect(within(scan).getByTestId('paid-formula-included-note').textContent).toContain('Included tax 82');
     expect(within(scan).getByTestId('paid-formula-included-note').textContent).toContain('not added');
     expect(screen.getByText('Item subtotal (tax included)')).toBeTruthy();
-    expect(screen.getByLabelText('Added tax')).toBeTruthy();
+    expect(screen.queryByLabelText('Added tax')).toBeNull();
     expect(screen.getByText('Included tax (not added)')).toBeTruthy();
     view.unmount();
 
@@ -452,12 +487,12 @@ describe('receipt tax display', () => {
       }),
     ));
     expect(screen.getByText('商品小計（含稅）')).toBeTruthy();
-    expect(screen.getByLabelText('另加消費稅')).toBeTruthy();
+    expect(screen.queryByLabelText('另加消費稅')).toBeNull();
     expect(screen.queryByText('商品小計（未稅）')).toBeNull();
     expect(within(screen.getByTestId('paid-formula-legacy')).getByTestId('paid-formula-equation').textContent).toBe(EQUATION_ZH);
     inclusive.unmount();
 
-    render(createElement(
+    const exclusive = render(createElement(
       I18nextProvider,
       { i18n },
       createElement(ExpenseFormPricingSection, {
@@ -478,5 +513,28 @@ describe('receipt tax display', () => {
     expect(screen.getByText('商品小計（未稅）')).toBeTruthy();
     expect(screen.queryByText('商品小計（含稅）')).toBeNull();
     expect(screen.getByLabelText('另加消費稅').value).toBe('268');
+    exclusive.unmount();
+
+    render(createElement(
+      I18nextProvider,
+      { i18n },
+      createElement(ExpenseFormPricingSection, {
+        ...props,
+        form: {
+          currency: 'JPY',
+          originalAmount: 1015,
+          subtotal: 1015,
+          tax: 0,
+          taxRefund: 0,
+          discount: 0,
+          items: [],
+          assignedTo: '共同',
+          receiptType: 'tax_exempt',
+        },
+      }),
+    ));
+    expect(screen.getByText('商品小計', { exact: true })).toBeTruthy();
+    expect(screen.queryByText('商品小計（含稅）')).toBeNull();
+    expect(screen.queryByLabelText('另加消費稅')).toBeNull();
   });
 });

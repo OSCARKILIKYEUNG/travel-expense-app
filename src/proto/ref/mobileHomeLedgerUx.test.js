@@ -270,6 +270,20 @@ describe('mobile Ledger search and filters', () => {
     expect(screen.getByRole('textbox', { name: '搜尋' }).value).toBe('');
   });
 
+  it('wraps short date chips in the filter sheet so weekday labels are not clipped', () => {
+    installMatchMedia(true);
+    renderLedger();
+    fireEvent.click(screen.getByTestId('ledger-filter-btn'));
+    const row = screen.getByTestId('filter-date-chips');
+    expect(row.className).toContain('flex-wrap');
+    expect(row.className).not.toContain('overflow-x-auto');
+    const chip = screen.getByTestId('filter-date-2026-10-01');
+    expect(chip.textContent).toBe('10月1日');
+    expect(chip.getAttribute('title')).toBe('10月1日 週四');
+    expect(chip.getAttribute('aria-label')).toBe('10月1日 週四');
+    expect(chip.className).not.toContain('truncate');
+  });
+
   it('shows an active payer filter summary and keeps the filtered total', () => {
     installMatchMedia(true);
     renderLedger({ initialFilters: { payer: 'A' } });

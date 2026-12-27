@@ -302,11 +302,6 @@ export default function ExpenseCard({
                   ? t('notebook.addForm.jointPayer')
                   : expense.payer || '—'}
               </p>
-              {isJointPayer(expense.payer) && (
-                <p data-testid="expense-payer" className="meta-quiet mt-0.5 text-xs text-ink-muted">
-                  {t('notebook.addForm.jointPayer')}
-                </p>
-              )}
               <p data-testid="expense-concept-assign" className="meta-quiet mt-0.5 text-xs text-ink-muted">
                 {t('notebook.expenseCard.spendAssignLabel')}
                 {' · '}
@@ -323,11 +318,6 @@ export default function ExpenseCard({
                   ? t('notebook.addForm.excludeFromSplit')
                   : t('notebook.addForm.includeInSplit')}
               </p>
-              {expense.excludeFromSplit === true && (
-                <p data-testid="expense-exclude-split" className="meta-quiet mt-0.5 text-xs text-ink-muted">
-                  {t('notebook.expenseCard.excludeFromSplit')}
-                </p>
-              )}
             </div>
 
             <div className="expense-amt-col flex shrink-0 flex-col items-end text-right font-display tabular-nums">
@@ -591,14 +581,17 @@ export function ChipRow({ children, label }) {
   );
 }
 
-export function Chip({ active, onClick, children, testid }) {
+export function Chip({ active, onClick, children, testid, title, ariaLabel, fit = 'segment' }) {
+  const contentFit = fit === 'content';
   return (
     <button
       type="button"
       data-testid={testid}
       aria-pressed={active}
+      aria-label={ariaLabel}
+      title={title}
       onClick={onClick}
-      className={`seg-item btn-secondary-shell inline-flex flex-1 min-h-11 min-w-11 max-w-full shrink-0 snap-start items-center justify-center truncate whitespace-nowrap rounded-sm border px-2.5 py-1.5 font-hand text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
+      className={`seg-item btn-secondary-shell inline-flex ${contentFit ? 'w-auto flex-none' : 'flex-1 truncate'} min-h-11 min-w-11 max-w-full shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-sm border px-2.5 py-1.5 font-hand text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-route ${
         active
           ? 'is-selected border-ink-soft bg-tape-navy font-bold text-paper'
           : 'border-ink-soft/45 bg-paper font-medium text-ink-soft hover:bg-paper-shade hover:text-ink'

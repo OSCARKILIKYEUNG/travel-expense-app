@@ -9,6 +9,7 @@ import {
   filterExpenses,
   fmtHKD,
   fmtHKDShort,
+  formatFilterDateChip,
   groupLedger,
   parseRoute,
   personCounts,
@@ -64,6 +65,10 @@ describe('display', () => {
   it('formats zh-HK dates instead of mm/dd/yyyy', () => {
     expect(zhDate('2026-10-22')).toBe('10月22日 週四');
     expect(zhDate('')).toBe('無日期');
+  });
+  it('shortens filter date chips so weekday stays in the full date label', () => {
+    expect(formatFilterDateChip('2026-01-28')).toBe('1月28日');
+    expect(formatFilterDateChip('2026-01-28', { lang: 'en' })).toBe('Jan 28');
   });
   it('keeps the day strip on one line by shortening the title, not the font', () => {
     expect(dayStrip({ n: 5, title: '富士山一日遊', hkd: 1086 })).toBe('Day 5・富士山一日遊・HKD $1,086');

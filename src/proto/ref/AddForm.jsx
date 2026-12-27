@@ -595,7 +595,7 @@ export default function AddForm({
       : t('notebook.addForm.subtotalInclusiveLabel');
   const showIncludedTaxInput =
     taxChip !== 'exclusive' && taxChip !== 'exempt' && (taxChip === 'included' || Boolean(taxSource));
-  const showOuterTaxInput = taxChip !== 'exempt' && (taxChip === 'exclusive' || Boolean(taxSource));
+  const showOuterTaxInput = taxChip === 'exclusive';
   const handleSelectTaxChip = (chip) => {
     const nextChip = taxChip === chip ? null : chip;
     setTaxChip(nextChip);
@@ -653,6 +653,7 @@ export default function AddForm({
     paidAmount: f.amount,
     includedTaxAmount: readIncludedTaxDisplayAmount(taxDraft),
     receiptType: receiptTypeEvidence,
+    taxMode: taxChip,
   };
   const editableItems = true;
   const activeItemDrafts =

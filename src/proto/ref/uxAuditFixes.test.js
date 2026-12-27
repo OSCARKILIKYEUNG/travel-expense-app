@@ -105,6 +105,9 @@ describe('UX audit P0/P1 coverage', () => {
     expect(screen.getByTestId('expense-full-bill').textContent).toContain('HKD $90');
     expect(screen.getByTestId('ledger-group-2026-12-24').textContent).toContain(`HKD $${Math.round(share.hkd)}`);
     expect(screen.getByTestId('ledger-budget-pct').textContent).toContain('全旅程');
+    expect(screen.getByTestId('expense-concept-payer').textContent).toContain('付款人');
+    expect(screen.queryByTestId('expense-payer')).toBeNull();
+    expect(screen.queryByTestId('expense-exclude-split')).toBeNull();
   });
 
   it('prefills ledger repayment from the outstanding transfer', () => {

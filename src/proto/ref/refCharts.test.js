@@ -241,6 +241,7 @@ describe('assigneeSplit', () => {
       { person: '阿明', share: 4905.5 },
     ]);
     expect(res.rows.reduce((s, r) => s + r.total, 0)).toBe(11222);
+    expect(res.rows.reduce((s, r) => s + r.pct, 0)).toBe(100);
     expect(res.shares.reduce((s, x) => s + x.share, 0)).toBe(11222);
 
     const settled = settleUp(trip.expenses, trip.settings.people);
@@ -289,6 +290,20 @@ describe('assigneeSplit', () => {
     expect(res.total).toBe(1268.55);
     expect(res.rows.reduce((sum, row) => sum + row.total, 0)).toBeCloseTo(1268.55, 5);
     expect(res.rows.some((row) => row.total < 0)).toBe(true);
+  });
+
+  it('rounds person percents with largest remainder so displayed shares sum to 100', () => {
+    const people = ['共同', 'OSCAR', 'BARBIE'];
+    const expenses = [
+      { id: 'shared', hkdAmount: 10664, assignedTo: '共同', payer: '共付' },
+      { id: 'oscar', hkdAmount: 6398, assignedTo: 'OSCAR', payer: 'OSCAR' },
+      { id: 'barbie', hkdAmount: 12624, assignedTo: 'BARBIE', payer: 'BARBIE' },
+    ];
+    const res = assigneeSplit(expenses, people);
+    expect(res.total).toBe(29686);
+    expect(res.rows.map((row) => row.total)).toEqual([10664, 6398, 12624]);
+    expect(res.rows.map((row) => row.pct)).toEqual([36, 22, 42]);
+    expect(res.rows.reduce((sum, row) => sum + row.pct, 0)).toBe(100);
   });
 
   it('returns total 0 and all pct 0 for empty expenses', () => {
@@ -432,7 +447,7 @@ describe('P4: Charts calculations on adapted legacySeed (toRefExpense / adaptTri
     // before the remaining 共同 pool is split. The old whole-card totals double-counted that 500.
     expect(assignee.rows).toEqual([
       { person: '共同', total: 3548, count: 4, pct: 66 },
-      { person: 'Oscar', total: 1215, count: 3, pct: 23 },
+      { person: 'Oscar', total: 1215, count: 3, pct: 22 },
       { person: '阿明', total: 634, count: 2, pct: 12 },
     ]);
     expect(assignee.shares).toEqual([

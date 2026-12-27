@@ -769,7 +769,7 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     expect(within(sheetB).getByTestId('settle-sheet-balance').textContent).toContain('+HKD $200');
   });
 
-  it('shows 不用分帳 on the add form for two people and 不分帳 on a ledger card', async () => {
+  it('shows 不用分帳 on the add form for two people and on a ledger card', async () => {
     await i18n.changeLanguage('zh-TW');
     const onSave = vi.fn();
     const { unmount } = render(
@@ -787,10 +787,14 @@ describe('PR-repay-2: Settlement repayment UI', () => {
     const toggle = screen.getByTestId('exclude-from-split-toggle');
     expect(toggle.textContent).toBe('不用分帳');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.className).toContain('bg-tape-navy');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.textContent).toBe('要分帳');
+    expect(toggle.className).not.toContain('bg-tape-navy');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.textContent).toBe('不用分帳');
     fireEvent.change(document.getElementById('ref-store'), { target: { value: '店' } });
     fireEvent.change(screen.getByTestId('form-amount'), { target: { value: '80' } });
     fireEvent.click(screen.getByTestId('form-save'));
@@ -832,7 +836,8 @@ describe('PR-repay-2: Settlement repayment UI', () => {
         }),
       ),
     );
-    expect(screen.getByTestId('expense-exclude-split').textContent).toBe('不分帳');
+    expect(screen.getByTestId('expense-concept-split').textContent).toContain('不用分帳');
+    expect(screen.queryByTestId('expense-exclude-split')).toBeNull();
     expect(screen.getByTestId('ledger-total-amount').textContent).toBe('HKD $600');
   });
 });
